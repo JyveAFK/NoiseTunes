@@ -18,6 +18,19 @@ always give the same song.
 | Cracktro | Amiga demo scene: 8-bit samples, chip arpeggio chords | 122 to 146 |
 | Black Ice | Sparse and deep, nearly no drums | 60 to 74 |
 | Street Magic | Ritual drums, shrine bells and exotic scales: cyberpunk with a hint of fantasy | 88 to 104 |
+| Cyberpunk | Growling bass, clanking broken beat, glitchy chip arps, a siren for a lead | 100 to 115 |
+| Corpo Lobby | Lovely lift music with something wrong: jazzy sevenths, a jingle that comes back out of tune, a low hum | 80 to 92 |
+
+### Factions
+
+In `styles/factions/`, and only played when asked for. Each has a motif, its own short tune that every one of its songs
+comes back to in the chorus.
+
+| Faction | What it is | Tempo |
+| --- | --- | --- |
+| Undead | Choir, tolling bells and a slow bass in a cold minor scale; its motif begins like the old funeral chant Dies Irae | 72 to 82 |
+| Greenskins | Distorted bass, tribal toms and a rough war horn riff | 98 to 110 |
+| Elves | Glass arps and a flute in a bright, floating scale | 84 to 96 |
 
 ## Using it in a game
 
@@ -39,10 +52,30 @@ card. Sound goes to a "Tunes" bus inside the game's "Music" bus if it has one.
 `fltIntensity` brings the parts in one by one: pad, arp, bass, drums, lead. They always play in step, so it can
 follow the game from moment to moment.
 
+### Areas, weather and time
+
+```gdscript
+nodTunes.enter_area(load("res://addons/noise_tunes/styles/factions/undead.tres"))   # the player crossed over
+nodTunes.intAreaBars = 0                                                            # the default: let the song finish
+nodTunes.fltRain = 0.7
+nodTunes.fltDawn = 0.2
+nodTunes.fltTension = 1.0                                                           # spotted: only the bass and hum are left
+```
+
+- **Areas:** the song that is playing finishes, and the next is for the area the player is in by then. Set `intAreaBars` to 4 or
+  more to change after at most that many bars, always at the end of a four-bar pattern. `enter_area(null)` is an area with no
+  music of its own.
+- **Rain:** fewer and quieter drums, more pad and reverb, a softer, darker and slightly slower sound.
+- **Dawn:** the drums and bass thin out, and the same tunes get brighter chords.
+
+The mix follows rain and dawn as they change, over some seconds. Tempo, chords and other drums change with the next song. The
+motif, scale and instruments never change with them. Set all of these as often as you like, every frame included.
+
 ## Changing the sound
 
 - **A style:** open a file in `addons/noise_tunes/styles/`. Rhythms are written one character a step, as in a tracker
   (`X...X...X...X...`). A copy of a file in that folder is a new style.
+- **A faction's motif:** `strMotif` in its style, eight bars of scale steps.
 - **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, bits. Styles share them.
 
 ## How it works
@@ -65,7 +98,7 @@ Measured on a cloud machine, not on a real phone or an ordinary PC:
 
 | | Desktop | Web build without threads |
 | --- | --- | --- |
-| From `play()` to the first sound | 0.1 to 1.6 s, mostly under 0.6 s | 1.3 s |
+| From `play()` to the first sound | 0.1 to 1.6 s, mostly under 0.6 s | 1.3 to 2.8 s |
 | Making it | about 3 s of a background thread per song | about 2 ms of a frame, a third of the time or so |
 | Playing it | next to nothing | 0.15 ms a frame |
 

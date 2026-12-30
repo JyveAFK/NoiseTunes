@@ -5,11 +5,15 @@ extends Node
 ## on a thread, or a little each frame where there are none (a web build). Playing them back costs
 ## next to nothing.
 ##
+## A game with music for each area calls enter_area() as the player crosses over, and keeps fltRain and fltDawn up to date:
+## those are heard at once in the mix, and in what is played from the next song on.
+##
 ## Sound goes through its own "Tunes" bus into "Music" if the game has one, else "Master".
 
 signal song_started(objNewSong: NtSong)
 
 const STR_STYLES: String = "res://addons/noise_tunes/styles/"
+const STR_FACTIONS: String = "res://addons/noise_tunes/styles/factions/"
 const STR_BUS: String = "Tunes"
 const STR_ROOM_BUS: String = "TunesRoom"
 const STR_WIDE_BUS: String = "TunesWide"
@@ -19,6 +23,16 @@ const FLT_LEVEL_DB: float = -2.0
 ## The intensity at which each part (NtSong.Part) comes in, and is fully there.
 const VC2_PART_IN: Array[Vector2] = [Vector2(0.4, 0.55), Vector2(0.2, 0.35), Vector2(-1.0, 0.0), Vector2(0.05, 0.2), Vector2(0.6, 0.8)]
 const INT_BLOCK: int = 2048
+## How fast the mix follows the rain and the dawn, a second: gusts are not heard, a shower is.
+const FLT_MOOD_SPEED: float = 0.08
+## By NtSong.Part: how much louder each is in a downpour and at sunrise, dB. The drums are the style's own.
+const FLT_RAIN_DB: Array[float] = [0.0, 0.0, 3.0, -3.0, -1.0]
+const FLT_DAWN_DB: Array[float] = [0.0, -5.0, 2.0, 0.0, -1.0]
+## Taken off everything in a downpour, dB, for what the pad and the reverb add.
+const FLT_RAIN_TRIM_DB: float = -2.5
+## What a downpour leaves of the high end, Hz.
+const FLT_RAIN_HZ: float = 3800.0
+const FLT_OPEN_HZ: float = 16000.0
 ## Songs are written this many entries before the last one ends.
 const INT_AHEAD: int = 4
 ## Sound is made for this many entries ahead, no more, as it takes some 2.5 MB for each part.
@@ -37,8 +51,16 @@ const INT_MAKE_AHEAD: int = 6
 @export var bolRoom: bool = true
 ## How much is going on, 0 to 1: 0 is only the pad, then arp, bass, drums and lead join in.
 @export_range(0.0, 1.0) var fltIntensity: float = 1.0
+## Something is wrong, 0 to 1: everything drops out but the bass, and the hum under it in a style that has one.
+@export_range(0.0, 1.0) var fltTension: float = 0.0
 ## Shuts out the high end, 0 to 1: indoors, under water, or behind a menu.
 @export_range(0.0, 1.0) var fltMuffled: float = 0.0
+## How hard it rains, 0 to 1: fewer drums, more pad and reverb, a darker, slower sound.
+@export_range(0.0, 1.0) var fltRain: float = 0.0
+## How near the dawn is, 0 to 1 at sunrise: the music thins out and its chords brighten.
+@export_range(0.0, 1.0) var fltDawn: float = 0.0
+## How soon the music follows the player into another area, in bars, four at a time. 0 lets the song finish first.
+@export_range(0, 64, 4) var intAreaBars: int = 0
 @export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
 
 var objSong: NtSong
@@ -66,6 +88,12 @@ var fltFadeSeconds: float = 1.0
 var resWaitingStyle: NtStyle
 var intWaitingSeed: int = 0
 var bolWaiting: bool = false
+## The music of the area the player is in (null: any of arrStyles), and how many bars ago they crossed into it.
+var resArea: NtStyle
+var intBarsSince: int = 0
+## The rain and the dawn as the mix has them now.
+var fltRainNow: float = 0.0
+var fltDawnNow: float = 0.0
 var fxLow: AudioEffectLowPassFilter
 var fxReverb: AudioEffectReverb
 var objDice: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -105,20 +133,42 @@ func _exit_tree() -> void:
 
 ## The styles in styles/, by name.
 static func all_styles() -> Array[NtStyle]:
+	return _styles_in(STR_STYLES)
+
+
+## The styles in styles/factions/, which are not picked unless you ask for them.
+static func faction_styles() -> Array[NtStyle]:
+	return _styles_in(STR_FACTIONS)
+
+
+static func _styles_in(strFolder: String) -> Array[NtStyle]:
 	var arrOut: Array[NtStyle] = []
-	for strFile: String in ResourceLoader.list_directory(STR_STYLES):
+	for strFile: String in ResourceLoader.list_directory(strFolder):
 		if strFile.ends_with(".tres"):
-			arrOut.append(load(STR_STYLES + strFile) as NtStyle)
+			arrOut.append(load(strFolder + strFile) as NtStyle)
 	return arrOut
 
 
 ## Starts a song, fading out what is playing. The same style and seed always give the same song. With no
-## style it picks one, and with no seed (0) too.
+## style it picks one (the area's, in an area), and with no seed (0) too.
 func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -> void:
 	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
 	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
 	bolWaiting = true
 	_fade_to(0.0, fltFadeOut)
+
+
+## The player is in this style's area now. The song that is playing goes on to its end, or for intAreaBars, and the next is
+## for the area they are in by then. null is an area with no music of its own: any of arrStyles.
+func enter_area(resStyle: NtStyle) -> void:
+	if resStyle == resArea:
+		return
+	resArea = resStyle
+	intBarsSince = 0
+	if objNextSong != null and resArea != null and objNextSong.resStyle != resArea:
+		objNextSong = null
+	if objSong != null and _is_early():
+		_write_next()
 
 
 ## Fades out and stays silent until the next play().
@@ -135,7 +185,14 @@ func row() -> int:
 	return clampi(int(float(intAt) / float(objSong.row_frame(NtPattern.INT_ROWS, float(intRate))) * float(NtPattern.INT_ROWS)), 0, NtPattern.INT_ROWS - 1)
 
 
+## Whether the song is to be cut short, as it belongs to an area the player has left.
+func _is_early() -> bool:
+	return intAreaBars > 0 and resArea != null and objSong.resStyle != resArea
+
+
 func _any_style(intSeed: int) -> NtStyle:
+	if resArea != null:
+		return resArea
 	if arrStyles.is_empty():
 		arrStyles = all_styles()
 	return arrStyles[hash([intSeed, "style"]) % arrStyles.size()]
@@ -152,6 +209,8 @@ func _process(fltDelta: float) -> void:
 		_silence()
 		if bolWaiting:
 			_begin()
+	fltRainNow = move_toward(fltRainNow, fltRain, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltRain
+	fltDawnNow = move_toward(fltDawnNow, fltDawn, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltDawn
 	_work()
 	if bolStarting and _is_ready(objSong, 0):
 		_start_players()
@@ -164,7 +223,7 @@ func _begin() -> void:
 	bolWaiting = false
 	bolStarting = true
 	intSongSeed = intWaitingSeed
-	objSong = NtComposer.compose(resWaitingStyle, intSongSeed)
+	objSong = NtComposer.compose(resWaitingStyle, intSongSeed, fltRain, fltDawn)
 	objNextSong = null
 	intEntry = 0
 	intAt = 0
@@ -197,8 +256,6 @@ func _start_players() -> void:
 
 func _announce() -> void:
 	bolTidy = true
-	if fxReverb != null:
-		fxReverb.wet = objSong.resStyle.fltReverb * 0.6
 	song_started.emit(objSong)
 
 
@@ -215,16 +272,20 @@ func _is_ready(objOf: NtSong, intOfEntry: int) -> bool:
 func _next_job() -> NtRenderJob:
 	if objSong == null:
 		return null
-	var intLeft: int = INT_MAKE_AHEAD
-	for objOf: NtSong in [objSong, objNextSong]:
-		if objOf == null:
-			continue
-		var intFrom: int = intEntry if objOf == objSong else 0
-		for intOf: int in range(intFrom, mini(intFrom + intLeft, objOf.arrOrder.size())):
-			for objPattern: NtPattern in objOf.arrOrder[intOf]:
-				if objPattern != null and not objPattern.bolReady:
-					return NtRenderJob.new(objOf, objPattern, float(intRate), dicSamples)
-		intLeft -= objOf.arrOrder.size() - intFrom
+	if objNextSong != null and _is_early() and not _is_ready(objNextSong, 0):
+		return _job_in(objNextSong, 0, 1)
+	var objFound: NtRenderJob = _job_in(objSong, intEntry, INT_MAKE_AHEAD)
+	if objFound == null and objNextSong != null:
+		objFound = _job_in(objNextSong, 0, 2 if _is_early() else INT_MAKE_AHEAD - (objSong.arrOrder.size() - intEntry))
+	return objFound
+
+
+## The first pattern still to be made in some entries of a song.
+func _job_in(objOf: NtSong, intFrom: int, intCount: int) -> NtRenderJob:
+	for intOf: int in range(intFrom, mini(intFrom + intCount, objOf.arrOrder.size())):
+		for objPattern: NtPattern in objOf.arrOrder[intOf]:
+			if objPattern != null and not objPattern.bolReady:
+				return NtRenderJob.new(objOf, objPattern, float(intRate), dicSamples)
 	return null
 
 
@@ -313,19 +374,31 @@ func _next_entry() -> void:
 		var objPattern: NtPattern = objSong.arrOrder[intEntry][intPart]
 		arrTails[intPart] = PackedVector2Array() if objPattern == null else objPattern.pckTail
 	intAt = 0
-	if objNextSong == null and intEntry >= objSong.arrOrder.size() - INT_AHEAD:
-		intSongSeed = hash([intSongSeed, "next"]) % 999999 + 1
-		objNextSong = NtComposer.compose(_any_style(intSongSeed), intSongSeed)
-	if intEntry + 1 < objSong.arrOrder.size():
+	intBarsSince += 4
+	if objNextSong == null and (_is_early() or intEntry >= objSong.arrOrder.size() - INT_AHEAD):
+		_write_next()
+	if _is_early() and intBarsSince >= intAreaBars and _is_ready(objNextSong, 0):
+		_change_song()
+	elif intEntry + 1 < objSong.arrOrder.size():
 		# Not made in time: these four bars go round once more.
 		if _is_ready(objSong, intEntry + 1):
 			intEntry += 1
 			_forget()
 	elif _is_ready(objNextSong, 0):
-		objSong = objNextSong
-		objNextSong = null
-		intEntry = 0
-		_announce()
+		_change_song()
+
+
+func _write_next() -> void:
+	var intSeed: int = hash([intSongSeed, "next"]) % 999999 + 1
+	objNextSong = NtComposer.compose(_any_style(intSeed), intSeed, fltRain, fltDawn)
+
+
+func _change_song() -> void:
+	objSong = objNextSong
+	objNextSong = null
+	intSongSeed = objSong.intSeed
+	intEntry = 0
+	_announce()
 
 
 ## Lets go of the sound of patterns that will not be heard again.
@@ -345,15 +418,22 @@ func _forget() -> void:
 
 func _part_db(intPart: int) -> float:
 	var vc2In: Vector2 = VC2_PART_IN[intPart]
-	return maxf(linear_to_db(smoothstep(vc2In.x, vc2In.y, fltIntensity)), FLT_SILENT_DB)
+	var fltMoodDb: float = FLT_RAIN_DB[intPart] * fltRainNow + FLT_DAWN_DB[intPart] * fltDawnNow
+	if intPart == NtSong.Part.DRUMS and objSong != null:
+		fltMoodDb += objSong.resStyle.fltRainDrumsDb * fltRainNow + objSong.resStyle.fltDawnDrumsDb * fltDawnNow
+	var fltShare: float = smoothstep(vc2In.x, vc2In.y, fltIntensity)
+	fltShare = maxf(fltShare, fltTension) if intPart == NtSong.Part.BASS else fltShare * (1.0 - fltTension)
+	return maxf(linear_to_db(fltShare) + fltMoodDb, FLT_SILENT_DB)
 
 
 func _mix_parts(fltDelta: float) -> void:
 	for intPart: int in NtSong.INT_PARTS:
 		arrPlayers[intPart].volume_db = move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + maxf(linear_to_db(fltFade), FLT_SILENT_DB))
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001)
-	fxLow.cutoff_hz = 16000.0 * pow(400.0 / 16000.0, fltMuffled)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_RAIN_TRIM_DB * fltRainNow + maxf(linear_to_db(fltFade), FLT_SILENT_DB))
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001 or fltRainNow > 0.001)
+	fxLow.cutoff_hz = FLT_OPEN_HZ * pow(400.0 / FLT_OPEN_HZ, fltMuffled) * pow(FLT_RAIN_HZ / FLT_OPEN_HZ, fltRainNow * (1.0 - fltMuffled))
+	if fxReverb != null and objSong != null:
+		fxReverb.wet = objSong.resStyle.fltReverb * 0.6 + 0.18 * fltRainNow + 0.1 * fltDawnNow
 
 
 func _make_buses() -> void:

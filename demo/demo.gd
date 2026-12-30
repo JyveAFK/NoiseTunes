@@ -1,25 +1,37 @@
 extends Control
-## Try the music out: pick a style and a song number, and turn how much is going on up and down.
+## Try the music out: pick a style and a song number, turn how much is going on up and down, change the weather, and walk
+## into another faction's area.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
 @onready var nodStyles: OptionButton = $Column/Top/Style
 @onready var nodSeed: SpinBox = $Column/Top/Seed
 @onready var nodTitle: Label = $Column/Title
-@onready var nodIntensity: HSlider = $Column/Bottom/Intensity
-@onready var nodMuffled: HSlider = $Column/Bottom/Muffled
+@onready var nodArea: OptionButton = $Column/Top/Area
+@onready var nodAreaBars: SpinBox = $Column/Top/AreaBars
+
+var arrChoices: Array[NtStyle] = []
+var arrAreas: Array[NtStyle] = []
 
 
 func _ready() -> void:
 	nodView.nodTunes = nodTunes
-	for resStyle: NtStyle in nodTunes.arrStyles:
+	arrAreas = NoiseTunes.faction_styles()
+	arrChoices = nodTunes.arrStyles + arrAreas
+	nodArea.add_item("Nobody's area")
+	for resStyle: NtStyle in arrAreas:
+		nodArea.add_item("%s' area" % resStyle.strName)
+	nodArea.item_selected.connect(_enter)
+	nodAreaBars.value_changed.connect(func(fltValue: float) -> void: nodTunes.intAreaBars = int(fltValue))
+	for resStyle: NtStyle in arrChoices:
 		nodStyles.add_item(resStyle.strName)
 	nodStyles.item_selected.connect(func(_intIndex: int) -> void: _play())
 	$Column/Top/Play.pressed.connect(_play)
 	$Column/Top/Random.pressed.connect(_random)
 	$Column/Top/Stop.pressed.connect(nodTunes.stop)
-	nodIntensity.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltIntensity = fltValue)
-	nodMuffled.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltMuffled = fltValue)
+	for strSlider: String in ["Intensity", "Muffled", "Rain", "Dawn", "Tension"]:
+		var nodSlider: HSlider = get_node("Column/Bottom/" + strSlider)
+		nodSlider.value_changed.connect(func(fltValue: float) -> void: nodTunes.set("flt" + strSlider, fltValue))
 
 
 func _process(_fltDelta: float) -> void:
@@ -34,10 +46,15 @@ func _process(_fltDelta: float) -> void:
 
 
 func _play() -> void:
-	nodTunes.play(nodTunes.arrStyles[nodStyles.selected], int(nodSeed.value), 0.4)
+	nodTunes.play(arrChoices[nodStyles.selected], int(nodSeed.value), 0.4)
 
 
 func _random() -> void:
 	nodStyles.selected = randi() % nodStyles.item_count
 	nodSeed.value = randi_range(1, 99999)
 	_play()
+
+
+## The first is nobody's area.
+func _enter(intIndex: int) -> void:
+	nodTunes.enter_area(arrAreas[intIndex - 1] if intIndex > 0 else null)
