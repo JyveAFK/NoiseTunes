@@ -2,7 +2,7 @@
 
 Endless procedural synthwave for Godot 4.8, made the way an Amiga tracker makes it: short synth samples, 64-row
 patterns, channels, and tick effects such as the 0xy arpeggio. Made for [BubbleCity](https://github.com/JyveAFK/BubbleCity),
-but it stands alone. Everything is GDScript: no sound files, no native plugin.
+but it stands alone. Everything is GDScript: no sound files needed, no native plugin.
 
 Open the project and press Play for a demo with a tracker display. Pick a style and a song number; the same two
 always give the same song.
@@ -78,6 +78,34 @@ motif, scale and instruments never change with them. Set all of these as often a
 - **A faction's motif:** `strMotif` in its style, eight bars of scale steps.
 - **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, bits. Styles share them.
 
+### Your own WAVs as instruments
+
+A style's `dicWavs` puts a WAV in the place of any of its instruments: bass, pad, arp, lead, bell (the tune in the bridge), kick,
+snare, hat, open hat, clap, tom or crash. Fill one, a few or all of them; the rest are still made up. One WAV for the lead
+is enough to give a faction a voice of its own. The songs stay the same, note for note.
+
+In the editor, open a style, add to `Wavs` under Instruments, pick the slot and give it a new `NtWav` with your WAV. In code:
+
+```gdscript
+var resElves: NtStyle = load("res://addons/noise_tunes/styles/factions/elves.tres")
+var resFlute: NtWav = NtWav.new()
+resFlute.sndWav = load("res://music/flute.wav")
+resElves.dicWavs[NtStyle.Slot.LEAD] = resFlute
+resElves.dicWavs[NtStyle.Slot.KICK] = NtWav.from_file("user://kick.wav", 8287)      # not imported, an old Amiga sample
+```
+
+- **What works best:** one clean note, not a chord or a phrase, from around the octave it will play in. It is played faster or slower
+  for other notes, so far from its own it sounds thin or dull. Only the first 12 seconds are used.
+- **Tuning:** the note is found by itself. If it is wrong, or there is a warning that there is no clear note, set `fltNote` (60 is
+  middle C).
+- **Held notes:** a loop is found too, unless the WAV has its own. Short plucked sounds are best in slots whose instrument
+  does not hold its notes.
+- **Loudness:** evened out to match the made-up sounds; `fltDb` turns one up or down.
+- **Old samples:** Amiga samples saved as WAV often claim 44100 Hz. Set `intRate` to what they really are, often 8287 for notes and
+  8287 or 16574 for drums.
+
+There are no WAVs in this repo. Check that you may use a sample before you ship it with a game.
+
 ## How it works
 
 | File | What |
@@ -87,6 +115,7 @@ motif, scale and instruments never change with them. Set all of these as often a
 | `nt_song.gd`, `nt_pattern.gd`, `nt_channel.gd` | The song: the order list, four-bar patterns, and rows of note, volume and effect |
 | `nt_render_job.gd` | `NtRenderJob`: the tracker: plays one pattern into memory, six ticks a row |
 | `nt_voice.gd`, `nt_drum_voice.gd`, `nt_sample.gd` | Make the samples from the instruments |
+| `nt_wav.gd`, `nt_wav_voice.gd` | A WAV as an instrument: finds its note, a loop and its loudness |
 | `nt_style.gd`, `nt_patch.gd`, `nt_drum_patch.gd` | The values of a style, a synth sound and a drum |
 
 Each pattern is made once and played as often as the song asks for it. It is made on a thread; in a web build without

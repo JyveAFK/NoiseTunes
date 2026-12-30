@@ -5,6 +5,9 @@ extends Resource
 ##
 ## Rhythms are written as in a tracker, one character for each of a bar's 16 steps.
 
+## The instruments that a WAV can stand in for. BELL is the tune in the bridge.
+enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, CRASH }
+
 @export var strName: String = ""
 ## Slowest and fastest tempo, beats a minute.
 @export var vc2Bpm: Vector2 = Vector2(95.0, 110.0)
@@ -41,6 +44,9 @@ extends Resource
 @export var resClap: NtDrumPatch
 @export var resTom: NtDrumPatch
 @export var resCrash: NtDrumPatch
+
+## WAVs of your own for any of these, one or all; the rest stay made up.
+@export var dicWavs: Dictionary[Slot, NtWav] = {}
 
 @export_group("Rhythms")
 ## Kick | snare | hat | open hat | clap | tom. X is loud, x normal, o soft, a dot nothing. For the tom, a digit is how high.

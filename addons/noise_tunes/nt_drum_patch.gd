@@ -34,3 +34,6 @@ extends Resource
 @export var fltDrive: float = 1.0
 @export var fltSeconds: float = 0.5
 @export var intBits: int = 0
+
+## A WAV that is played in its place. Set by NtComposer from the style.
+var resWav: NtWav
