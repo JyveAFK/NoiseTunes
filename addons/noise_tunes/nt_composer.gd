@@ -9,6 +9,9 @@ const INT_BAR: int = 16
 const INT_BARS: int = 4
 ## Gloom and calm change what is written from this much of them.
 const FLT_MOOD: float = 0.4
+## The lowest note a key is put on, in the bass's octave, and the slowest and fastest tempo that can be asked for.
+const INT_LOWEST: int = 33
+const VC2_BPM: Vector2 = Vector2(40.0, 240.0)
 const STR_BELOW: String = "abcdefg"
 const STR_KEYS: Array[String] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 const STR_FIRST: Array[String] = ["Neon", "Chrome", "Midnight", "Rain", "Static", "Ghost", "Black", "Electric", "Hollow", "Velvet", "Cobalt",
@@ -48,22 +51,27 @@ class Motif:
 	var intStart: int = 0
 
 
-## fltGloom and fltCalm: 0 is none, 1 all the way.
-static func compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float = 0.0, fltCalm: float = 0.0) -> NtSong:
+## fltGloom and fltCalm: 0 is none, 1 all the way. intKey (0 is C, 11 is B) and fltBpm move the same song to another key and tempo;
+## -1 and 0 leave them to the style.
+static func compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float = 0.0, fltCalm: float = 0.0, intKey: int = -1, fltBpm: float = 0.0) -> NtSong:
 	var objComposer: NtComposer = NtComposer.new()
-	return objComposer._compose(resNewStyle, intSeed, fltGloom, fltCalm)
+	return objComposer._compose(resNewStyle, intSeed, fltGloom, fltCalm, intKey, fltBpm)
 
 
-func _compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float, fltCalm: float) -> NtSong:
+func _compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float, fltCalm: float, intKey: int, fltBpm: float) -> NtSong:
 	resStyle = resNewStyle
-	objDice.seed = hash([intSeed, resStyle.strName])
+	objDice.seed = hash([intSeed, resStyle.tunes_name()])
 	objSong = NtSong.new()
 	objSong.resStyle = resStyle
 	objSong.intSeed = intSeed
 	objSong.fltBpm = roundf(objDice.randf_range(resStyle.vc2Bpm.x, resStyle.vc2Bpm.y))
 	objSong.strTitle = "%s %s" % [STR_FIRST[objDice.randi() % STR_FIRST.size()], STR_SECOND[objDice.randi() % STR_SECOND.size()]]
 	pckScale = _numbers(_pick(resStyle.strScales))
-	intRoot = objDice.randi_range(33, 43)
+	# Rolled even if the key is given, so that the rest of the song stays the same.
+	intRoot = objDice.randi_range(INT_LOWEST, 43)
+	var intGiven: int = intKey if intKey >= 0 else resStyle.intKey
+	if intGiven >= 0:
+		intRoot = INT_LOWEST + posmod(intGiven - INT_LOWEST, 12)
 	objSong.intRoot = intRoot
 	objSong.strKey = "%s %s" % [STR_KEYS[intRoot % 12], "minor" if pckScale[2] == 3 else "major"]
 	dicChords = {"V": _chords(resStyle.strVerseChords), "C": _chords(resStyle.strChorusChords), "B": _chords(resStyle.strBridgeChords)}
@@ -90,6 +98,8 @@ func _compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float, fltCalm: floa
 		_with_wav(resStyle.resCrash, NtStyle.Slot.CRASH)])
 	dicMotifs = {"V": _make_motif(false), "C": _make_motif(true), "B": _make_motif(false)}
 	_set_mood(fltGloom, fltCalm)
+	if fltBpm > 0.0:
+		objSong.fltBpm = clampf(fltBpm, VC2_BPM.x, VC2_BPM.y)
 	_arrange()
 	return objSong
 

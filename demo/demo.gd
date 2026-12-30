@@ -1,6 +1,14 @@
 extends Control
 ## Try the music out: pick a style and a song number, turn how much is going on up and down, change its mood, and walk
-## into another faction's area. The bottom row is the ambience under the tune, and the tune's breaks.
+## into another faction's area. Click a block of the song to jump there. The two rows under the tracker set the key and the tempo, save
+## them as a new style, and put WAVs in the place of the style's instruments. The bottom row is the ambience under the tune, and the
+## tune's breaks.
+
+## By NtStyle.Slot.
+const STR_SLOTS: Array[String] = ["Bass", "Pad", "Arp", "Lead", "Bell (the bridge's tune)", "Kick", "Snare", "Hat", "Open hat", "Clap", "Tom", "Crash"]
+## What a WAV's sample rate can be set to; 0 is as the file says.
+const INT_RATES: Array[int] = [0, 8287, 16574]
+const STR_RATES: Array[String] = ["Rate: as the file says", "Rate: 8287 (Amiga)", "Rate: 16574 (Amiga, snappy drums)"]
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
@@ -10,6 +18,17 @@ extends Control
 @onready var nodArea: OptionButton = $Column/Top/Area
 @onready var nodAmbiences: OptionButton = $Column/Under/Ambience
 @onready var nodAreaBars: SpinBox = $Column/Top/AreaBars
+@onready var nodStrip: SongStrip = $Column/Strip
+@onready var nodKey: OptionButton = $Column/Shape/Key
+@onready var nodAutoBpm: CheckBox = $Column/Shape/AutoBpm
+@onready var nodBpm: SpinBox = $Column/Shape/Bpm
+@onready var nodNewName: LineEdit = $Column/Shape/NewName
+@onready var nodSave: Button = $Column/Shape/Save
+@onready var nodSaved: Label = $Column/Shape/Saved
+@onready var nodSlots: OptionButton = $Column/Wavs/Slot
+@onready var nodRates: OptionButton = $Column/Wavs/Rate
+@onready var nodLoaded: Label = $Column/Wavs/Loaded
+@onready var nodPicker: FileDialog = $Picker
 
 var arrChoices: Array[NtStyle] = []
 var arrAreas: Array[NtStyle] = []
@@ -18,6 +37,7 @@ var arrAmbiences: Array[NtAmbience] = []
 
 func _ready() -> void:
 	nodView.nodTunes = nodTunes
+	nodStrip.nodTunes = nodTunes
 	arrAreas = NoiseTunes.faction_styles()
 	arrChoices = nodTunes.arrStyles + arrAreas
 	nodArea.add_item("Nobody's area")
@@ -44,9 +64,42 @@ func _ready() -> void:
 	$Column/Under/AmbienceDb.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltAmbienceDb = fltValue)
 	$Column/Under/AtScreen.toggled.connect(func(bolOn: bool) -> void: nodTunes.bolAtScreen = bolOn)
 	$Column/Under/Rest.pressed.connect(nodTunes.rest.bind(20.0))
+	nodTunes.song_started.connect(_show_song)
+	_ready_shape()
+	_ready_wavs()
+
+
+func _ready_shape() -> void:
+	nodKey.add_item("Auto")
+	for strKey: String in NtComposer.STR_KEYS:
+		nodKey.add_item(strKey)
+	nodKey.item_selected.connect(_set_key)
+	nodAutoBpm.toggled.connect(func(_bolOn: bool) -> void: _set_bpm())
+	nodBpm.value_changed.connect(func(_fltValue: float) -> void: _set_bpm())
+	nodSave.pressed.connect(_save)
+	nodNewName.text_submitted.connect(func(_strText: String) -> void: _save())
+	if not OS.has_feature("editor"):
+		nodSave.disabled = true
+		nodNewName.editable = false
+		nodSaved.text = "Saving works when the demo is run from Godot"
+
+
+func _ready_wavs() -> void:
+	for strSlot: String in STR_SLOTS:
+		nodSlots.add_item(strSlot)
+	for strRate: String in STR_RATES:
+		nodRates.add_item(strRate)
+	nodSlots.item_selected.connect(func(_intIndex: int) -> void: _show_wavs())
+	nodRates.item_selected.connect(_set_rate)
+	$Column/Wavs/Load.pressed.connect(nodPicker.popup_centered_ratio.bind(0.7))
+	$Column/Wavs/Clear.pressed.connect(_clear_wav)
+	nodPicker.file_selected.connect(_load_wav)
+	_show_wavs()
 
 
 func _process(_fltDelta: float) -> void:
+	if nodAutoBpm.button_pressed and nodTunes.objSong != null:
+		nodBpm.set_value_no_signal(nodTunes.objSong.fltBpm)
 	if nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
 		nodTitle.text = _ambience_title()
 	elif nodTunes.bolResting and not nodTunes.bolPlaying:
@@ -63,6 +116,96 @@ func _process(_fltDelta: float) -> void:
 
 func _play() -> void:
 	nodTunes.play(arrChoices[nodStyles.selected], int(nodSeed.value), 0.4)
+	# With 0 it has picked one.
+	nodSeed.value = nodTunes.intWaitingSeed
+	_show_wavs()
+
+
+## The style and the number of what is playing now, which may be the next song by itself.
+func _show_song(objSong: NtSong) -> void:
+	if arrChoices.has(objSong.resStyle):
+		nodStyles.selected = arrChoices.find(objSong.resStyle)
+	nodSeed.value = objSong.intSeed
+	_show_wavs()
+
+
+# ---------------------------------------------------------------- key, tempo and saving
+
+## The first is Auto.
+func _set_key(intIndex: int) -> void:
+	nodTunes.intKey = intIndex - 1
+	nodTunes.rewrite()
+
+
+func _set_bpm() -> void:
+	nodBpm.editable = not nodAutoBpm.button_pressed
+	nodTunes.fltBpm = 0.0 if nodAutoBpm.button_pressed else nodBpm.value
+	nodTunes.rewrite()
+
+
+func _save() -> void:
+	var resNew: NtStyle = nodTunes.save_style(arrChoices[nodStyles.selected], nodNewName.text)
+	if resNew == null:
+		nodSaved.text = "Not saved: give it a name that no style has yet"
+		return
+	arrChoices.append(resNew)
+	nodStyles.add_item(resNew.strName)
+	nodNewName.clear()
+	nodSaved.text = "Saved as %s, now in the style menu" % resNew.resource_path.get_file()
+
+
+# ---------------------------------------------------------------- WAVs
+
+## The WAVs of the style in the menu.
+func _wavs() -> Dictionary[NtStyle.Slot, NtWav]:
+	return arrChoices[nodStyles.selected].dicWavs
+
+
+func _load_wav(strPath: String) -> void:
+	var resWav: NtWav = NtWav.from_file(strPath, INT_RATES[nodRates.selected])
+	if resWav == null:
+		nodLoaded.text = "%s cannot be read as a WAV" % strPath.get_file()
+		return
+	resWav.resource_name = strPath.get_file()
+	_put_wav(resWav)
+
+
+func _clear_wav() -> void:
+	_put_wav(null)
+
+
+## A new one, as what was worked out for the old rate no longer holds.
+func _set_rate(intIndex: int) -> void:
+	var resOld: NtWav = _wavs().get(nodSlots.selected)
+	if resOld == null:
+		return
+	var resWav: NtWav = NtWav.new()
+	resWav.resource_name = resOld.resource_name
+	resWav.sndWav = resOld.sndWav
+	resWav.fltDb = resOld.fltDb
+	resWav.fltNote = resOld.fltNote
+	resWav.intRate = INT_RATES[intIndex]
+	_put_wav(resWav)
+
+
+## Into the slot that is picked, or out of it with null. The song goes on with it from the next four bars.
+func _put_wav(resWav: NtWav) -> void:
+	if resWav == null:
+		_wavs().erase(nodSlots.selected)
+	else:
+		_wavs()[nodSlots.selected as NtStyle.Slot] = resWav
+	nodTunes.rewrite()
+	_show_wavs()
+
+
+func _show_wavs() -> void:
+	var resHere: NtWav = _wavs().get(nodSlots.selected)
+	if resHere != null:
+		nodRates.selected = maxi(INT_RATES.find(resHere.intRate), 0)
+	var pckAll: PackedStringArray = PackedStringArray()
+	for intSlot: NtStyle.Slot in _wavs():
+		pckAll.append("%s: %s" % [STR_SLOTS[intSlot].get_slice(" (", 0), _wavs()[intSlot].resource_name])
+	nodLoaded.text = "%s plays no WAVs yet" % arrChoices[nodStyles.selected].strName if pckAll.is_empty() else ",  ".join(pckAll)
 
 
 func _random() -> void:
