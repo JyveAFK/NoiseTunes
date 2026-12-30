@@ -1,0 +1,391 @@
+class_name NoiseTunes
+extends Node
+## Plays endless made-up synthwave: add one to a scene, give it styles, and call play(). When a song ends
+## the next begins. Songs are written by NtComposer and turned into sound a few seconds ahead of time,
+## on a thread, or a little each frame where there are none (a web build). Playing them back costs
+## next to nothing.
+##
+## Sound goes through its own "Tunes" bus into "Music" if the game has one, else "Master".
+
+signal song_started(objNewSong: NtSong)
+
+const STR_STYLES: String = "res://addons/noise_tunes/styles/"
+const STR_BUS: String = "Tunes"
+const STR_ROOM_BUS: String = "TunesRoom"
+const STR_WIDE_BUS: String = "TunesWide"
+const FLT_SILENT_DB: float = -60.0
+## Turned down by this much on the way into the limiter, so it only catches the loudest beats.
+const FLT_LEVEL_DB: float = -2.0
+## The intensity at which each part (NtSong.Part) comes in, and is fully there.
+const VC2_PART_IN: Array[Vector2] = [Vector2(0.4, 0.55), Vector2(0.2, 0.35), Vector2(-1.0, 0.0), Vector2(0.05, 0.2), Vector2(0.6, 0.8)]
+const INT_BLOCK: int = 2048
+## Songs are written this many entries before the last one ends.
+const INT_AHEAD: int = 4
+## Sound is made for this many entries ahead, no more, as it takes some 2.5 MB for each part.
+const INT_MAKE_AHEAD: int = 6
+
+## The styles to pick from. Empty: all that come with it.
+@export var arrStyles: Array[NtStyle] = []
+@export var bolAutoplay: bool = false
+## Frames a second. An Amiga managed 28,867; half as many as this halves the work and the memory.
+@export var intRate: int = 32000
+## Seconds of sound handed over ahead of time: how long the game may stall before the music breaks up.
+@export_range(0.2, 2.0) var fltBuffer: float = 0.75
+## How long a frame may be held up where there are no threads, milliseconds.
+@export var fltFrameMs: float = 2.0
+## Reverb and chorus on the pads, arps and lead.
+@export var bolRoom: bool = true
+## How much is going on, 0 to 1: 0 is only the pad, then arp, bass, drums and lead join in.
+@export_range(0.0, 1.0) var fltIntensity: float = 1.0
+## Shuts out the high end, 0 to 1: indoors, under water, or behind a menu.
+@export_range(0.0, 1.0) var fltMuffled: float = 0.0
+@export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
+
+var objSong: NtSong
+var objNextSong: NtSong
+var intEntry: int = 0
+var intSongSeed: int = 1
+## Frames into the current four bars, and whether anything is playing or still waiting for its first sound.
+var intAt: int = 0
+var bolPlaying: bool = false
+var bolStarting: bool = false
+var arrPlayers: Array[AudioStreamPlayer] = []
+var arrBacks: Array[AudioStreamGeneratorPlayback] = []
+## What rings on from the four bars before, per part.
+var arrTails: Array[PackedVector2Array] = []
+var pckNothing: PackedVector2Array = PackedVector2Array()
+var dicSamples: Dictionary[Resource, Dictionary] = {}
+var objJob: NtRenderJob
+var objThread: Thread
+var bolQuit: bool = false
+## A song has ended, and its instruments may no longer be needed.
+var bolTidy: bool = false
+var fltFade: float = 1.0
+var fltFadeTo: float = 1.0
+var fltFadeSeconds: float = 1.0
+var resWaitingStyle: NtStyle
+var intWaitingSeed: int = 0
+var bolWaiting: bool = false
+var fxLow: AudioEffectLowPassFilter
+var fxReverb: AudioEffectReverb
+var objDice: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	if arrStyles.is_empty():
+		arrStyles = all_styles()
+	pckNothing.resize(INT_BLOCK)
+	_make_buses()
+	var arrBuses: Array[String] = [STR_BUS, STR_BUS, STR_WIDE_BUS if bolRoom else STR_BUS, STR_ROOM_BUS if bolRoom else STR_BUS,
+		STR_ROOM_BUS if bolRoom else STR_BUS]
+	for intPart: int in NtSong.INT_PARTS:
+		var sndPart: AudioStreamGenerator = AudioStreamGenerator.new()
+		sndPart.mix_rate_mode = AudioStreamGenerator.MIX_RATE_CUSTOM
+		sndPart.mix_rate = float(intRate)
+		sndPart.buffer_length = fltBuffer
+		var nodPlayer: AudioStreamPlayer = AudioStreamPlayer.new()
+		nodPlayer.name = NtSong.STR_PARTS[intPart]
+		nodPlayer.stream = sndPart
+		nodPlayer.bus = arrBuses[intPart]
+		nodPlayer.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		nodPlayer.volume_db = _part_db(intPart)
+		add_child(nodPlayer)
+		arrPlayers.append(nodPlayer)
+		arrTails.append(PackedVector2Array())
+	if bolAutoplay:
+		play()
+
+
+func _exit_tree() -> void:
+	bolQuit = true
+	if objThread != null:
+		objThread.wait_to_finish()
+		objThread = null
+
+
+## The styles in styles/, by name.
+static func all_styles() -> Array[NtStyle]:
+	var arrOut: Array[NtStyle] = []
+	for strFile: String in ResourceLoader.list_directory(STR_STYLES):
+		if strFile.ends_with(".tres"):
+			arrOut.append(load(STR_STYLES + strFile) as NtStyle)
+	return arrOut
+
+
+## Starts a song, fading out what is playing. The same style and seed always give the same song. With no
+## style it picks one, and with no seed (0) too.
+func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -> void:
+	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
+	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
+	bolWaiting = true
+	_fade_to(0.0, fltFadeOut)
+
+
+## Fades out and stays silent until the next play().
+func stop(fltFadeOut: float = 1.5) -> void:
+	bolWaiting = false
+	bolStarting = false
+	_fade_to(0.0, fltFadeOut)
+
+
+## The row being heard now, 0 to 63, for lights or a tracker's screen.
+func row() -> int:
+	if objSong == null:
+		return 0
+	return clampi(int(float(intAt) / float(objSong.row_frame(NtPattern.INT_ROWS, float(intRate))) * float(NtPattern.INT_ROWS)), 0, NtPattern.INT_ROWS - 1)
+
+
+func _any_style(intSeed: int) -> NtStyle:
+	if arrStyles.is_empty():
+		arrStyles = all_styles()
+	return arrStyles[hash([intSeed, "style"]) % arrStyles.size()]
+
+
+func _fade_to(fltTo: float, fltSeconds: float) -> void:
+	fltFadeTo = fltTo
+	fltFadeSeconds = maxf(fltSeconds, 0.01)
+
+
+func _process(fltDelta: float) -> void:
+	fltFade = move_toward(fltFade, fltFadeTo, fltDelta / fltFadeSeconds) if bolPlaying else fltFadeTo
+	if fltFadeTo <= 0.0 and fltFade <= 0.0:
+		_silence()
+		if bolWaiting:
+			_begin()
+	_work()
+	if bolStarting and _is_ready(objSong, 0):
+		_start_players()
+	if bolPlaying:
+		_feed()
+	_mix_parts(fltDelta)
+
+
+func _begin() -> void:
+	bolWaiting = false
+	bolStarting = true
+	intSongSeed = intWaitingSeed
+	objSong = NtComposer.compose(resWaitingStyle, intSongSeed)
+	objNextSong = null
+	intEntry = 0
+	intAt = 0
+	_fade_to(1.0, 0.05)
+
+
+func _silence() -> void:
+	if not bolPlaying:
+		return
+	bolPlaying = false
+	arrBacks.clear()
+	for nodPlayer: AudioStreamPlayer in arrPlayers:
+		nodPlayer.stop()
+	for intPart: int in NtSong.INT_PARTS:
+		arrTails[intPart] = PackedVector2Array()
+
+
+func _start_players() -> void:
+	bolStarting = false
+	bolPlaying = true
+	# All in the same instant, or the parts would be out of step for the whole song.
+	AudioServer.lock()
+	for nodPlayer: AudioStreamPlayer in arrPlayers:
+		nodPlayer.play()
+		arrBacks.append(nodPlayer.get_stream_playback() as AudioStreamGeneratorPlayback)
+	_feed()
+	AudioServer.unlock()
+	_announce()
+
+
+func _announce() -> void:
+	bolTidy = true
+	if fxReverb != null:
+		fxReverb.wet = objSong.resStyle.fltReverb * 0.6
+	song_started.emit(objSong)
+
+
+# ---------------------------------------------------------------- making the sound
+
+func _is_ready(objOf: NtSong, intOfEntry: int) -> bool:
+	for objPattern: NtPattern in objOf.arrOrder[intOfEntry]:
+		if objPattern != null and not objPattern.bolReady:
+			return false
+	return true
+
+
+## The next pattern that will be needed and is not made yet, in the order they will be heard.
+func _next_job() -> NtRenderJob:
+	if objSong == null:
+		return null
+	var intLeft: int = INT_MAKE_AHEAD
+	for objOf: NtSong in [objSong, objNextSong]:
+		if objOf == null:
+			continue
+		var intFrom: int = intEntry if objOf == objSong else 0
+		for intOf: int in range(intFrom, mini(intFrom + intLeft, objOf.arrOrder.size())):
+			for objPattern: NtPattern in objOf.arrOrder[intOf]:
+				if objPattern != null and not objPattern.bolReady:
+					return NtRenderJob.new(objOf, objPattern, float(intRate), dicSamples)
+		intLeft -= objOf.arrOrder.size() - intFrom
+	return null
+
+
+func _work() -> void:
+	if objThread != null:
+		if objThread.is_alive():
+			return
+		objThread.wait_to_finish()
+		objThread = null
+		_job_done()
+	if objJob == null:
+		if bolTidy:
+			_drop_samples()
+		objJob = _next_job()
+		if objJob == null:
+			return
+	if OS.has_feature("threads"):
+		objThread = Thread.new()
+		objThread.start(_run_job.bind(objJob), Thread.PRIORITY_LOW)
+		return
+	# While the first bars are awaited there is no music to break up, so take longer.
+	var intUntil: int = Time.get_ticks_usec() + int(fltFrameMs * (3000.0 if bolStarting else 1000.0))
+	while Time.get_ticks_usec() < intUntil:
+		if objJob.step():
+			_job_done()
+			return
+
+
+## Lets go of the instruments that neither this song nor the next one plays. Only between jobs, which use them too.
+func _drop_samples() -> void:
+	bolTidy = false
+	var dicUsed: Dictionary[Resource, bool] = {}
+	for objOf: NtSong in [objSong, objNextSong]:
+		if objOf == null:
+			continue
+		for arrEntry: Array in objOf.arrOrder:
+			for objPattern: NtPattern in arrEntry:
+				if objPattern != null:
+					for objChannel: NtChannel in objPattern.arrChannels:
+						dicUsed[objChannel.resPatch] = true
+	for resPatch: Resource in dicSamples.keys():
+		if not dicUsed.has(resPatch):
+			dicSamples.erase(resPatch)
+
+
+func _run_job(objRun: NtRenderJob) -> void:
+	while not bolQuit and not objRun.step():
+		pass
+
+
+func _job_done() -> void:
+	objJob.objPattern.bolReady = true
+	objJob = null
+
+
+# ---------------------------------------------------------------- playing it
+
+func _feed() -> void:
+	var intRoom: int = arrBacks[0].get_frames_available()
+	for objBack: AudioStreamGeneratorPlayback in arrBacks:
+		intRoom = mini(intRoom, objBack.get_frames_available())
+	while intRoom > 0:
+		var intLength: int = objSong.row_frame(NtPattern.INT_ROWS, float(intRate))
+		if intAt >= intLength:
+			_next_entry()
+			continue
+		var intCount: int = mini(mini(intRoom, INT_BLOCK), intLength - intAt)
+		for intPart: int in NtSong.INT_PARTS:
+			arrBacks[intPart].push_buffer(_block(intPart, intCount))
+		intAt += intCount
+		intRoom -= intCount
+
+
+## The next frames of a part, with what still rings from before.
+func _block(intPart: int, intCount: int) -> PackedVector2Array:
+	var objPattern: NtPattern = objSong.arrOrder[intEntry][intPart]
+	var pckOut: PackedVector2Array = pckNothing.slice(0, intCount) if objPattern == null else objPattern.pckSound.slice(intAt, intAt + intCount)
+	var pckTail: PackedVector2Array = arrTails[intPart]
+	for intFrame: int in mini(intCount, pckTail.size() - intAt):
+		pckOut[intFrame] += pckTail[intAt + intFrame]
+	return pckOut
+
+
+func _next_entry() -> void:
+	for intPart: int in NtSong.INT_PARTS:
+		var objPattern: NtPattern = objSong.arrOrder[intEntry][intPart]
+		arrTails[intPart] = PackedVector2Array() if objPattern == null else objPattern.pckTail
+	intAt = 0
+	if objNextSong == null and intEntry >= objSong.arrOrder.size() - INT_AHEAD:
+		intSongSeed = hash([intSongSeed, "next"]) % 999999 + 1
+		objNextSong = NtComposer.compose(_any_style(intSongSeed), intSongSeed)
+	if intEntry + 1 < objSong.arrOrder.size():
+		# Not made in time: these four bars go round once more.
+		if _is_ready(objSong, intEntry + 1):
+			intEntry += 1
+			_forget()
+	elif _is_ready(objNextSong, 0):
+		objSong = objNextSong
+		objNextSong = null
+		intEntry = 0
+		_announce()
+
+
+## Lets go of the sound of patterns that will not be heard again.
+func _forget() -> void:
+	var dicNeeded: Dictionary[NtPattern, bool] = {}
+	for intOf: int in range(intEntry, objSong.arrOrder.size()):
+		for objPattern: NtPattern in objSong.arrOrder[intOf]:
+			if objPattern != null:
+				dicNeeded[objPattern] = true
+	for objPattern: NtPattern in objSong.arrOrder[intEntry - 1]:
+		if objPattern != null and not dicNeeded.has(objPattern):
+			objPattern.pckSound = PackedVector2Array()
+			objPattern.pckTail = PackedVector2Array()
+
+
+# ---------------------------------------------------------------- the mix
+
+func _part_db(intPart: int) -> float:
+	var vc2In: Vector2 = VC2_PART_IN[intPart]
+	return maxf(linear_to_db(smoothstep(vc2In.x, vc2In.y, fltIntensity)), FLT_SILENT_DB)
+
+
+func _mix_parts(fltDelta: float) -> void:
+	for intPart: int in NtSong.INT_PARTS:
+		arrPlayers[intPart].volume_db = move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + maxf(linear_to_db(fltFade), FLT_SILENT_DB))
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001)
+	fxLow.cutoff_hz = 16000.0 * pow(400.0 / 16000.0, fltMuffled)
+
+
+func _make_buses() -> void:
+	var intBus: int = _make_bus(STR_BUS, "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master")
+	if AudioServer.get_bus_effect_count(intBus) == 0:
+		AudioServer.add_bus_effect(intBus, AudioEffectLowPassFilter.new())
+		var fxLimiter: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
+		fxLimiter.ceiling_db = -1.0
+		fxLimiter.pre_gain_db = FLT_LEVEL_DB
+		AudioServer.add_bus_effect(intBus, fxLimiter)
+	fxLow = AudioServer.get_bus_effect(intBus, 0) as AudioEffectLowPassFilter
+	if not bolRoom:
+		return
+	intBus = _make_bus(STR_ROOM_BUS, STR_BUS)
+	if AudioServer.get_bus_effect_count(intBus) == 0:
+		var fxNewReverb: AudioEffectReverb = AudioEffectReverb.new()
+		fxNewReverb.room_size = 0.75
+		fxNewReverb.damping = 0.5
+		fxNewReverb.hipass = 0.2
+		fxNewReverb.dry = 1.0
+		AudioServer.add_bus_effect(intBus, fxNewReverb)
+	fxReverb = AudioServer.get_bus_effect(intBus, 0) as AudioEffectReverb
+	intBus = _make_bus(STR_WIDE_BUS, STR_ROOM_BUS)
+	if AudioServer.get_bus_effect_count(intBus) == 0:
+		var fxChorus: AudioEffectChorus = AudioEffectChorus.new()
+		fxChorus.wet = 0.4
+		AudioServer.add_bus_effect(intBus, fxChorus)
+
+
+static func _make_bus(strNewBus: String, strInto: String) -> int:
+	if AudioServer.get_bus_index(strNewBus) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, strNewBus)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, strInto)
+	return AudioServer.get_bus_index(strNewBus)
