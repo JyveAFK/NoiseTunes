@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://addons/noise_tunes/noise_tunes.gd" id="3"]
 [ext_resource type="Script" path="res://demo/song_strip.gd" id="4"]
 [ext_resource type="Script" path="res://demo/player_button.gd" id="5"]
+[ext_resource type="PackedScene" path="res://demo/sound_editor.tscn" id="6"]
 
 [node name="Demo" type="Control"]
 layout_mode = 3
@@ -96,6 +97,14 @@ intIcon = 3
 
 [node name="Title" type="Label" parent="Column/Player"]
 layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Sounds" type="Button" parent="Column/Player"]
+layout_mode = 2
+tooltip_text = "Play your own WAVs in place of the generated sounds"
+text = "Sounds and ambience"
 
 [node name="Strip" type="Control" parent="Column"]
 custom_minimum_size = Vector2(0, 32)
@@ -147,34 +156,6 @@ layout_mode = 2
 text = "Save as style"
 
 [node name="Saved" type="Label" parent="Column/Shape"]
-layout_mode = 2
-size_flags_horizontal = 3
-clip_text = true
-text_overrun_behavior = 3
-
-[node name="Wavs" type="HBoxContainer" parent="Column"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="SlotLabel" type="Label" parent="Column/Wavs"]
-layout_mode = 2
-text = "Your WAV as"
-
-[node name="Slot" type="OptionButton" parent="Column/Wavs"]
-layout_mode = 2
-
-[node name="Rate" type="OptionButton" parent="Column/Wavs"]
-layout_mode = 2
-
-[node name="Load" type="Button" parent="Column/Wavs"]
-layout_mode = 2
-text = "Load a WAV..."
-
-[node name="Clear" type="Button" parent="Column/Wavs"]
-layout_mode = 2
-text = "Take it out"
-
-[node name="Loaded" type="Label" parent="Column/Wavs"]
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
@@ -279,9 +260,6 @@ text = "At a screen (breaks now and then)"
 layout_mode = 2
 text = "20 second break"
 
-[node name="Picker" type="FileDialog" parent="."]
-title = "Pick a WAV: one clean note, or one hit of a drum"
-file_mode = 0
-access = 2
-filters = PackedStringArray("*.wav;WAV sounds")
-use_native_dialog = true
+[node name="Editor" parent="Column" instance=ExtResource("6")]
+visible = false
+layout_mode = 2
