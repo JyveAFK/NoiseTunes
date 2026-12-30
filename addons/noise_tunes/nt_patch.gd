@@ -54,3 +54,6 @@ extends Resource
 @export var intBits: int = 0
 ## Below 1, the sample is made at a lower rate, for a duller, grittier sound.
 @export_range(0.2, 1.0) var fltRate: float = 1.0
+
+## A WAV that is played in its place. Set by NtComposer from the style.
+var resWav: NtWav

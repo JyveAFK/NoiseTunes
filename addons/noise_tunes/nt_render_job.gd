@@ -69,6 +69,8 @@ func step() -> bool:
 		var intZone: int = arrToMake[0][1]
 		if dicSamples[resPatch].has(intZone):
 			arrToMake.pop_front()
+		elif resPatch.get("resWav") != null:
+			_wav_voice(resPatch)
 		elif resPatch is NtDrumPatch:
 			objVoice = NtDrumVoice.new(resPatch as NtDrumPatch, fltRate)
 		else:
@@ -81,8 +83,19 @@ func step() -> bool:
 	return true
 
 
+## A WAV is worked out once, and kept for the songs that follow.
+func _wav_voice(resPatch: Resource) -> void:
+	var resWav: NtWav = resPatch.get("resWav")
+	var bolLoop: bool = resPatch is NtPatch and (resPatch as NtPatch).bolLoop
+	var objMade: NtSample = resWav.objLooped if bolLoop else resWav.objOnce
+	if objMade != null:
+		dicSamples[resPatch][0] = objMade
+	else:
+		objVoice = NtWavVoice.new(resWav, resPatch is NtDrumPatch, bolLoop, fltRate)
+
+
 func _zone(resPatch: Resource, intNote: int) -> int:
-	return 0 if resPatch is NtDrumPatch else roundi(float(intNote) / float(INT_ZONE))
+	return 0 if resPatch is NtDrumPatch or (resPatch as NtPatch).resWav != null else roundi(float(intNote) / float(INT_ZONE))
 
 
 ## One tick of every channel. False when there is nothing left to hear.

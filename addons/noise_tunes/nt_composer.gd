@@ -37,6 +37,8 @@ var resPad: NtPatch
 var resArp: NtPatch
 var resLead: NtPatch
 var resBell: NtPatch
+## Kick, snare, hat, open hat, clap, tom and crash; null for one the style has not got.
+var arrDrums: Array[NtDrumPatch] = []
 
 
 ## A tune's building blocks: the rhythm of each bar, and how its notes rise and fall, in steps of the scale.
@@ -76,6 +78,15 @@ func _compose(resNewStyle: NtStyle, intSeed: int, fltRain: float, fltDawn: float
 	resArp = _pick_patch(resStyle.arrArp)
 	resLead = _pick_patch(resStyle.arrLead)
 	resBell = _pick_patch(resStyle.arrBell)
+	resBass = _with_wav(resBass, NtStyle.Slot.BASS) as NtPatch
+	resPad = _with_wav(resPad, NtStyle.Slot.PAD) as NtPatch
+	resArp = _with_wav(resArp, NtStyle.Slot.ARP) as NtPatch
+	resLead = _with_wav(resLead, NtStyle.Slot.LEAD) as NtPatch
+	resBell = _with_wav(resBell, NtStyle.Slot.BELL) as NtPatch
+	arrDrums.assign([_with_wav(resStyle.resKick, NtStyle.Slot.KICK), _with_wav(resStyle.resSnare, NtStyle.Slot.SNARE),
+		_with_wav(resStyle.resHat, NtStyle.Slot.HAT), _with_wav(resStyle.resOpenHat, NtStyle.Slot.OPEN_HAT),
+		_with_wav(resStyle.resClap, NtStyle.Slot.CLAP), _with_wav(resStyle.resTom, NtStyle.Slot.TOM),
+		_with_wav(resStyle.resCrash, NtStyle.Slot.CRASH)])
 	dicMotifs = {"V": _make_motif(false), "C": _make_motif(true), "B": _make_motif(false)}
 	_set_mood(fltRain, fltDawn)
 	_arrange()
@@ -170,14 +181,12 @@ func _voicing(intChord: int, intLowest: int) -> PackedInt32Array:
 func _drums(strKind: String, bolFirst: bool, bolLast: bool) -> NtPattern:
 	var objPattern: NtPattern = NtPattern.new()
 	var pckLines: PackedStringArray = dicDrums[strKind].split("|")
-	var arrPatches: Array[NtDrumPatch] = [resStyle.resKick, resStyle.resSnare, resStyle.resHat, resStyle.resOpenHat, resStyle.resClap,
-		resStyle.resTom, resStyle.resCrash]
 	var arrPans: Array[float] = [0.0, 0.0, 0.25, 0.3, -0.15, -0.3, -0.25]
 	var pckFill: PackedStringArray = STR_FILLS[objDice.randi() % STR_FILLS.size()].split("|")
-	for intDrum: int in arrPatches.size():
-		if arrPatches[intDrum] == null:
+	for intDrum: int in arrDrums.size():
+		if arrDrums[intDrum] == null:
 			continue
-		var objChannel: NtChannel = NtChannel.new(arrPatches[intDrum], INT_ROWS, arrPans[intDrum], arrPatches[intDrum].fltGain * db_to_linear(resStyle.fltDrumsDb))
+		var objChannel: NtChannel = NtChannel.new(arrDrums[intDrum], INT_ROWS, arrPans[intDrum], arrDrums[intDrum].fltGain * db_to_linear(resStyle.fltDrumsDb))
 		var strLine: String = pckLines[intDrum] if intDrum < pckLines.size() else ""
 		for intRow: int in INT_ROWS:
 			var intStep: int = intRow % INT_BAR
@@ -479,6 +488,22 @@ func _pick(strChoices: PackedStringArray) -> String:
 
 func _pick_patch(arrChoices: Array[NtPatch]) -> NtPatch:
 	return null if arrChoices.is_empty() else arrChoices[objDice.randi() % arrChoices.size()]
+
+
+## An instrument, or a copy of it that plays the style's WAV for that slot. The copy keeps its loudness and how it fades.
+func _with_wav(resPatch: Resource, intSlot: NtStyle.Slot) -> Resource:
+	var resWav: NtWav = resStyle.dicWavs.get(intSlot)
+	if resWav == null or resWav.sndWav == null:
+		return resPatch
+	var resCopy: Resource = null
+	if resPatch != null:
+		resCopy = resPatch.duplicate()
+	elif intSlot >= NtStyle.Slot.KICK:
+		resCopy = NtDrumPatch.new()
+	else:
+		resCopy = NtPatch.new()
+	resCopy.set("resWav", resWav)
+	return resCopy
 
 
 func _numbers(strText: String) -> PackedInt32Array:
