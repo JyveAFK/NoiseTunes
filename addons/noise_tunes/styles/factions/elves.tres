@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/kick_808.tres" id="9_j5g6f"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/drum_frame.tres" id="10_rou63"]
 [ext_resource type="Script" path="res://addons/noise_tunes/nt_style.gd" id="11_cqvj3"]
+[ext_resource type="Resource" path="res://addons/noise_tunes/ambiences/elves.tres" id="amb"]
 
 [resource]
 script = ExtResource("11_cqvj3")
@@ -52,3 +53,4 @@ fltArpDb = -0.5
 fltLeadDb = -1.0
 fltPump = 0.15
 fltReverb = 0.6
+resAmbience = ExtResource("amb")

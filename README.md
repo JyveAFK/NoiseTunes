@@ -71,6 +71,32 @@ nodTunes.fltTension = 1.0                                                       
 The mix follows rain and dawn as they change, over some seconds. Tempo, chords and other drums change with the next song. The
 motif, scale and instruments never change with them. Set all of these as often as you like, every frame included.
 
+### Ambience and breaks
+
+A style can have an ambience (`resAmbience`): a synth sound or a WAV stretched many times over into a slow, seamless bed, kept well
+under the tune and tuned to its key. The three factions have one, and `ambiences/` also has City Night and Sewers.
+
+```gdscript
+nodTunes.fltAmbienceDb = -16.0                                                      # this much quieter than the tune
+nodTunes.prepare_ambience(resNextDoor)                                              # have a style's made early
+nodTunes.play_ambience(load("res://addons/noise_tunes/ambiences/sewers.tres"))      # this one, whatever the area; null: the area's
+nodTunes.resAmbience = load("res://addons/noise_tunes/ambiences/city.tres")         # where nothing else has one
+nodTunes.bolAtScreen = true                                                         # the player is at a menu, a map or a shop
+nodTunes.rest(30.0)                                                                 # a break of 30 seconds now; rest() lasts until play()
+```
+
+- **Made while the game runs**, on a thread of its own. Until it is ready, or where there is none, the tune plays alone. The last
+  `intAmbienceKeep` are kept.
+- **Breaks:** while the player is at a screen, the tune fades out every `vc2BreakAfter` seconds for `vc2BreakLength` seconds. The
+  ambience is left alone, a little louder (`fltAmbienceLiftDb`), then a new tune fades in. Leaving the screen ends the break. Where no
+  ambience is playing there is no break, unless `bolSilentBreaks` is on.
+- **A paused game** counts as being at a screen, and the music plays on through it. Turn `bolPlayPaused` off for neither.
+- `bolBreaks` turns the breaks off and `bolAmbience` the ambience. Without `bolBreaks`, the game can run it all with `rest()` and `play()`.
+
+**One of your own:** copy a file in `ambiences/`. Each layer is an instrument (`resPatch`) or a WAV (`resWav`), the notes it holds, how far
+it is stretched, how high it reaches and its loop's length. Then put it in a style's `Ambience`, or hand it to `play_ambience`.
+`NtAmbiencePlayer` also works without `NoiseTunes`: add one, and set `resWanted` and `fltDb`.
+
 ## Changing the sound
 
 - **A style:** open a file in `addons/noise_tunes/styles/`. Rhythms are written one character a step, as in a tracker
@@ -116,6 +142,9 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 | `nt_render_job.gd` | `NtRenderJob`: the tracker: plays one pattern into memory, six ticks a row |
 | `nt_voice.gd`, `nt_drum_voice.gd`, `nt_sample.gd` | Make the samples from the instruments |
 | `nt_wav.gd`, `nt_wav_voice.gd` | A WAV as an instrument: finds its note, a loop and its loudness |
+| `nt_ambience.gd`, `nt_ambience_layer.gd` | The values of an ambience and its layers |
+| `nt_ambience_player.gd` | `NtAmbiencePlayer`: the node under `NoiseTunes` that has ambiences made, keeps them and fades between them |
+| `nt_ambience_job.gd`, `nt_stretch.gd` | Make an ambience's loops: the notes, then the stretch, by [JyveStretch](https://github.com/JyveAFK/JyveStretch)'s method |
 | `nt_style.gd`, `nt_patch.gd`, `nt_drum_patch.gd` | The values of a style, a synth sound and a drum |
 
 Each pattern is made once and played as often as the song asks for it. It is made on a thread; in a web build without
@@ -130,6 +159,9 @@ Measured on a cloud machine, not on a real phone or an ordinary PC:
 | From `play()` to the first sound | 0.1 to 1.6 s, mostly under 0.6 s | 1.3 to 2.8 s |
 | Making it | about 3 s of a background thread per song | about 2 ms of a frame, a third of the time or so |
 | Playing it | next to nothing | 0.15 ms a frame |
+
+An ambience takes 3 to 6 s of a background thread, about 5 MB, and then next to nothing. It was ready 5 s after `play()` in a web build
+with threads. Without threads it is made between the tune's own work, about 2 ms of a frame, and took a minute and a half.
 
 It takes up to about 70 MB of memory. Turning `intRate` down lowers both that and the work; `bolRoom` turns off the reverb and
 chorus.

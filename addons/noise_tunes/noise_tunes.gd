@@ -8,12 +8,16 @@ extends Node
 ## A game with music for each area calls enter_area() as the player crosses over, and keeps fltRain and fltDawn up to date:
 ## those are heard at once in the mix, and in what is played from the next song on.
 ##
+## A style can have an ambience, a stretched sound kept well under the tunes. While the player is at a screen, or whenever the game
+## calls rest(), the tune takes a break and leaves it alone.
+##
 ## Sound goes through its own "Tunes" bus into "Music" if the game has one, else "Master".
 
 signal song_started(objNewSong: NtSong)
 
 const STR_STYLES: String = "res://addons/noise_tunes/styles/"
 const STR_FACTIONS: String = "res://addons/noise_tunes/styles/factions/"
+const STR_AMBIENCES: String = "res://addons/noise_tunes/ambiences/"
 const STR_BUS: String = "Tunes"
 const STR_ROOM_BUS: String = "TunesRoom"
 const STR_WIDE_BUS: String = "TunesWide"
@@ -63,6 +67,34 @@ const INT_MAKE_AHEAD: int = 6
 @export_range(0, 64, 4) var intAreaBars: int = 0
 @export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
 
+@export_group("Ambience")
+@export var bolAmbience: bool = true
+## How much quieter than the tune it is, and how much of that it gets back while the tune rests, dB.
+@export_range(-60.0, 0.0) var fltAmbienceDb: float = -16.0
+@export_range(0.0, 30.0) var fltAmbienceLiftDb: float = 6.0
+## For where neither the area nor the song's style has one. Null: only the tune.
+@export var resAmbience: NtAmbience
+## How long one takes to fade into the next, seconds.
+@export_range(0.1, 30.0) var fltAmbienceFade: float = 6.0
+## How many are kept ready, at 2 to 3 MB for each layer.
+@export_range(1, 32) var intAmbienceKeep: int = 4
+
+@export_group("Breaks")
+## Whether the tune takes a break now and then while the player is at a screen. rest() works either way.
+@export var bolBreaks: bool = true
+## The game sets this while the player is at a menu, a map or a shop.
+@export var bolAtScreen: bool = false
+## Plays on while the game is paused, and takes a pause as being at a screen.
+@export var bolPlayPaused: bool = true
+## Seconds at the screen before a break, and how long it lasts: from the least to the most.
+@export var vc2BreakAfter: Vector2 = Vector2(60.0, 150.0)
+@export var vc2BreakLength: Vector2 = Vector2(20.0, 45.0)
+## How long the tune takes to fade out, and the next one to fade in, seconds.
+@export_range(0.1, 30.0) var fltBreakFadeOut: float = 6.0
+@export_range(0.0, 30.0) var fltBreakFadeIn: float = 5.0
+## Also takes breaks where there is no ambience to hear, which leaves silence.
+@export var bolSilentBreaks: bool = false
+
 var objSong: NtSong
 var objNextSong: NtSong
 var intEntry: int = 0
@@ -94,9 +126,29 @@ var intBarsSince: int = 0
 ## The rain and the dawn as the mix has them now.
 var fltRainNow: float = 0.0
 var fltDawnNow: float = 0.0
+var nodAmbience: NtAmbiencePlayer
+## One the game has asked for, whatever the area.
+var resOwnAmbience: NtAmbience
+## Not stopped: there is to be something to hear.
+var bolOn: bool = false
+## The tune is having a break: seconds of it left, and whether it is one of those at a screen.
+var bolResting: bool = false
+var bolScreenBreak: bool = false
+var fltRestLeft: float = 0.0
+## Seconds at the screen until the next break, or below 0 to pick anew.
+var fltBreakIn: float = -1.0
+## How long the next song takes to fade in.
+var fltStartFade: float = 0.0
 var fxLow: AudioEffectLowPassFilter
 var fxReverb: AudioEffectReverb
 var objDice: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+## Here already, so that ambiences can be asked for before this is in the scene.
+func _init() -> void:
+	nodAmbience = NtAmbiencePlayer.new()
+	nodAmbience.name = "Ambience"
+	add_child(nodAmbience)
 
 
 func _ready() -> void:
@@ -120,6 +172,8 @@ func _ready() -> void:
 		add_child(nodPlayer)
 		arrPlayers.append(nodPlayer)
 		arrTails.append(PackedVector2Array())
+	if bolPlayPaused and process_mode == Node.PROCESS_MODE_INHERIT:
+		process_mode = Node.PROCESS_MODE_ALWAYS
 	if bolAutoplay:
 		play()
 
@@ -141,6 +195,15 @@ static func faction_styles() -> Array[NtStyle]:
 	return _styles_in(STR_FACTIONS)
 
 
+## The ambiences in ambiences/, by name.
+static func all_ambiences() -> Array[NtAmbience]:
+	var arrOut: Array[NtAmbience] = []
+	for strFile: String in ResourceLoader.list_directory(STR_AMBIENCES):
+		if strFile.ends_with(".tres"):
+			arrOut.append(load(STR_AMBIENCES + strFile) as NtAmbience)
+	return arrOut
+
+
 static func _styles_in(strFolder: String) -> Array[NtStyle]:
 	var arrOut: Array[NtStyle] = []
 	for strFile: String in ResourceLoader.list_directory(strFolder):
@@ -155,6 +218,9 @@ func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -
 	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
 	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
 	bolWaiting = true
+	bolOn = true
+	fltStartFade = fltBreakFadeIn if bolResting else 0.0
+	bolResting = false
 	_fade_to(0.0, fltFadeOut)
 
 
@@ -171,8 +237,48 @@ func enter_area(resStyle: NtStyle) -> void:
 		_write_next()
 
 
-## Fades out and stays silent until the next play().
+## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in. 0 waits for play().
+func rest(fltSeconds: float = 0.0) -> void:
+	bolOn = true
+	bolResting = true
+	bolScreenBreak = false
+	bolStarting = false
+	# A song that was asked for and has not started yet is kept for afterwards.
+	var bolPick: bool = not bolWaiting
+	bolWaiting = fltSeconds > 0.0
+	fltRestLeft = fltSeconds if bolWaiting else INF
+	if bolWaiting and bolPick:
+		# Written now, so that it is ready by the end.
+		intWaitingSeed = hash([intSongSeed, "next"]) % 999999 + 1
+		resWaitingStyle = _any_style(intWaitingSeed)
+	_fade_to(0.0, fltBreakFadeOut)
+
+
+## Plays this ambience whatever area the player is in, such as down in the sewers. null gives it back to the area.
+func play_ambience(resNew: NtAmbience) -> void:
+	resOwnAmbience = resNew
+
+
+## Has a style's ambience made ahead of time, so that it is there as soon as the player crosses over.
+func prepare_ambience(resStyle: NtStyle) -> void:
+	if bolAmbience and resStyle != null:
+		nodAmbience.prepare(resStyle.resAmbience)
+
+
+## The ambience for where the player is now, or null.
+func ambience() -> NtAmbience:
+	if resOwnAmbience != null:
+		return resOwnAmbience
+	var resHere: NtStyle = resArea
+	if resHere == null and objSong != null:
+		resHere = objSong.resStyle
+	return resHere.resAmbience if resHere != null and resHere.resAmbience != null else resAmbience
+
+
+## Fades out, the ambience too, and stays silent until the next play().
 func stop(fltFadeOut: float = 1.5) -> void:
+	bolOn = false
+	bolResting = false
 	bolWaiting = false
 	bolStarting = false
 	_fade_to(0.0, fltFadeOut)
@@ -204,6 +310,7 @@ func _fade_to(fltTo: float, fltSeconds: float) -> void:
 
 
 func _process(fltDelta: float) -> void:
+	_take_breaks(fltDelta)
 	fltFade = move_toward(fltFade, fltFadeTo, fltDelta / fltFadeSeconds) if bolPlaying else fltFadeTo
 	if fltFadeTo <= 0.0 and fltFade <= 0.0:
 		_silence()
@@ -212,11 +319,57 @@ func _process(fltDelta: float) -> void:
 	fltRainNow = move_toward(fltRainNow, fltRain, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltRain
 	fltDawnNow = move_toward(fltDawnNow, fltDawn, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltDawn
 	_work()
-	if bolStarting and _is_ready(objSong, 0):
+	if bolStarting and not bolResting and _is_ready(objSong, 0):
 		_start_players()
 	if bolPlaying:
 		_feed()
 	_mix_parts(fltDelta)
+	_run_ambience()
+
+
+func _is_at_screen() -> bool:
+	return bolAtScreen or (bolPlayPaused and get_tree().paused)
+
+
+func _take_breaks(fltDelta: float) -> void:
+	if bolResting:
+		if not bolPlaying:
+			fltRestLeft -= fltDelta
+		if fltRestLeft <= 0.0 or (bolScreenBreak and not _is_at_screen()):
+			_end_rest()
+	elif not bolBreaks or not _is_at_screen():
+		fltBreakIn = -1.0
+	elif bolPlaying and not bolWaiting and fltFadeTo > 0.0:
+		if fltBreakIn < 0.0:
+			fltBreakIn = objDice.randf_range(vc2BreakAfter.x, vc2BreakAfter.y)
+		fltBreakIn = maxf(fltBreakIn - fltDelta, 0.0)
+		if fltBreakIn <= 0.0 and (bolSilentBreaks or nodAmbience.is_heard()):
+			fltBreakIn = -1.0
+			rest(maxf(objDice.randf_range(vc2BreakLength.x, vc2BreakLength.y), 0.1))
+			bolScreenBreak = true
+
+
+func _end_rest() -> void:
+	bolResting = false
+	fltStartFade = fltBreakFadeIn
+	if bolPlaying:
+		# Not gone yet: the same tune comes back.
+		bolWaiting = false
+		_fade_to(1.0, fltBreakFadeIn)
+
+
+func _run_ambience() -> void:
+	nodAmbience.resWanted = ambience() if bolAmbience and bolOn else null
+	# During a break it keeps its key until the next song is about to start.
+	if objSong != null and (not bolResting or fltRestLeft <= fltAmbienceFade or not nodAmbience.is_heard()):
+		nodAmbience.intKey = objSong.intRoot
+	nodAmbience.fltDb = fltVolumeDb + fltAmbienceDb + (fltAmbienceLiftDb if bolResting else 0.0)
+	nodAmbience.fltFadeSeconds = fltAmbienceFade
+	nodAmbience.fltMuffled = fltMuffled
+	nodAmbience.intKeep = intAmbienceKeep
+	nodAmbience.fltFrameMs = fltFrameMs
+	# The tune comes first.
+	nodAmbience.bolHold = objJob != null
 
 
 func _begin() -> void:
@@ -244,6 +397,11 @@ func _silence() -> void:
 func _start_players() -> void:
 	bolStarting = false
 	bolPlaying = true
+	if fltStartFade > 0.0:
+		fltFade = 0.0
+		_fade_to(1.0, fltStartFade)
+		fltStartFade = 0.0
+		_mix_parts(0.0)
 	# All in the same instant, or the parts would be out of step for the whole song.
 	AudioServer.lock()
 	for nodPlayer: AudioStreamPlayer in arrPlayers:
@@ -307,7 +465,7 @@ func _work() -> void:
 		objThread.start(_run_job.bind(objJob), Thread.PRIORITY_LOW)
 		return
 	# While the first bars are awaited there is no music to break up, so take longer.
-	var intUntil: int = Time.get_ticks_usec() + int(fltFrameMs * (3000.0 if bolStarting else 1000.0))
+	var intUntil: int = Time.get_ticks_usec() + int(fltFrameMs * (3000.0 if bolStarting and not bolResting else 1000.0))
 	while Time.get_ticks_usec() < intUntil:
 		if objJob.step():
 			_job_done()

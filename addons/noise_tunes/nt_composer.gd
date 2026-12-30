@@ -64,6 +64,7 @@ func _compose(resNewStyle: NtStyle, intSeed: int, fltRain: float, fltDawn: float
 	objSong.strTitle = "%s %s" % [STR_FIRST[objDice.randi() % STR_FIRST.size()], STR_SECOND[objDice.randi() % STR_SECOND.size()]]
 	pckScale = _numbers(_pick(resStyle.strScales))
 	intRoot = objDice.randi_range(33, 43)
+	objSong.intRoot = intRoot
 	objSong.strKey = "%s %s" % [STR_KEYS[intRoot % 12], "minor" if pckScale[2] == 3 else "major"]
 	dicChords = {"V": _chords(resStyle.strVerseChords), "C": _chords(resStyle.strChorusChords), "B": _chords(resStyle.strBridgeChords)}
 	dicDrums = {"V": _pick(resStyle.strVerseDrums), "C": _pick(resStyle.strChorusDrums)}

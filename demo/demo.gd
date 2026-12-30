@@ -1,6 +1,6 @@
 extends Control
 ## Try the music out: pick a style and a song number, turn how much is going on up and down, change the weather, and walk
-## into another faction's area.
+## into another faction's area. The bottom row is the ambience under the tune, and the tune's breaks.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
@@ -8,10 +8,12 @@ extends Control
 @onready var nodSeed: SpinBox = $Column/Top/Seed
 @onready var nodTitle: Label = $Column/Title
 @onready var nodArea: OptionButton = $Column/Top/Area
+@onready var nodAmbiences: OptionButton = $Column/Under/Ambience
 @onready var nodAreaBars: SpinBox = $Column/Top/AreaBars
 
 var arrChoices: Array[NtStyle] = []
 var arrAreas: Array[NtStyle] = []
+var arrAmbiences: Array[NtAmbience] = []
 
 
 func _ready() -> void:
@@ -32,10 +34,20 @@ func _ready() -> void:
 	for strSlider: String in ["Intensity", "Muffled", "Rain", "Dawn", "Tension"]:
 		var nodSlider: HSlider = get_node("Column/Bottom/" + strSlider)
 		nodSlider.value_changed.connect(func(fltValue: float) -> void: nodTunes.set("flt" + strSlider, fltValue))
+	arrAmbiences = NoiseTunes.all_ambiences()
+	nodAmbiences.add_item("The area's own")
+	for resOne: NtAmbience in arrAmbiences:
+		nodAmbiences.add_item(resOne.strName)
+	nodAmbiences.item_selected.connect(_pick_ambience)
+	$Column/Under/AmbienceDb.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltAmbienceDb = fltValue)
+	$Column/Under/AtScreen.toggled.connect(func(bolOn: bool) -> void: nodTunes.bolAtScreen = bolOn)
+	$Column/Under/Rest.pressed.connect(nodTunes.rest.bind(20.0))
 
 
 func _process(_fltDelta: float) -> void:
-	if nodTunes.bolStarting:
+	if nodTunes.bolResting and not nodTunes.bolPlaying:
+		nodTitle.text = "The tune is having a break: %d seconds left" % ceili(nodTunes.fltRestLeft)
+	elif nodTunes.bolStarting:
 		nodTitle.text = "Making the first bars..."
 	elif nodTunes.bolPlaying:
 		var objSong: NtSong = nodTunes.objSong
@@ -58,3 +70,8 @@ func _random() -> void:
 ## The first is nobody's area.
 func _enter(intIndex: int) -> void:
 	nodTunes.enter_area(arrAreas[intIndex - 1] if intIndex > 0 else null)
+
+
+## The first is the area's own.
+func _pick_ambience(intIndex: int) -> void:
+	nodTunes.play_ambience(arrAmbiences[intIndex - 1] if intIndex > 0 else null)

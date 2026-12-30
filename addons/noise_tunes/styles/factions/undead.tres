@@ -12,6 +12,7 @@
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/snare_gated.tres" id="10_n3v4h"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/drum_ritual.tres" id="11_40j2v"]
 [ext_resource type="Script" path="res://addons/noise_tunes/nt_style.gd" id="12_gwmr6"]
+[ext_resource type="Resource" path="res://addons/noise_tunes/ambiences/undead.tres" id="amb"]
 
 [resource]
 script = ExtResource("12_gwmr6")
@@ -49,3 +50,4 @@ strDawnVerseChords = PackedStringArray("5 6 2 2", "5 2 6 0")
 strDawnChorusChords = PackedStringArray("5 0 6 2")
 fltPump = 0.15
 fltReverb = 0.75
+resAmbience = ExtResource("amb")
