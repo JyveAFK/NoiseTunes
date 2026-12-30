@@ -1,14 +1,8 @@
 extends Control
 ## Try the music out: pick a style and a song number, pause with the space bar, turn how much is going on up and down, change its mood, and walk
-## into another faction's area. Click a block of the song to jump there. The two rows under the tracker set the key and the tempo, save
-## them as a new style, and put WAVs in the place of the style's instruments. The bottom row is the ambience under the tune, and the
-## tune's breaks.
-
-## By NtStyle.Slot.
-const STR_SLOTS: Array[String] = ["Bass", "Pad", "Arp", "Lead", "Bell (the bridge's tune)", "Kick", "Snare", "Hat", "Open hat", "Clap", "Tom", "Crash"]
-## What a WAV's sample rate can be set to; 0 is as the file says.
-const INT_RATES: Array[int] = [0, 8287, 16574]
-const STR_RATES: Array[String] = ["Rate: as the file says", "Rate: 8287 (Amiga)", "Rate: 16574 (Amiga, snappy drums)"]
+## into another faction's area. Click a block of the song to jump there. The row under the tracker sets the key and the tempo, and
+## saves them as a new style. The bottom row is the ambience under the tune, and the tune's breaks. The button at the top right swaps all of it for
+## the SoundEditor, where WAVs take the place of a style's sounds.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
@@ -26,10 +20,8 @@ const STR_RATES: Array[String] = ["Rate: as the file says", "Rate: 8287 (Amiga)"
 @onready var nodNewName: LineEdit = $Column/Shape/NewName
 @onready var nodSave: Button = $Column/Shape/Save
 @onready var nodSaved: Label = $Column/Shape/Saved
-@onready var nodSlots: OptionButton = $Column/Wavs/Slot
-@onready var nodRates: OptionButton = $Column/Wavs/Rate
-@onready var nodLoaded: Label = $Column/Wavs/Loaded
-@onready var nodPicker: FileDialog = $Picker
+@onready var nodEditor: SoundEditor = $Column/Editor
+@onready var nodSounds: Button = $Column/Player/Sounds
 
 var arrChoices: Array[NtStyle] = []
 var arrAreas: Array[NtStyle] = []
@@ -70,7 +62,7 @@ func _ready() -> void:
 	$Column/Player/Forward.pressed.connect(nodTunes.skip.bind(1))
 	nodTunes.song_started.connect(_show_song)
 	_ready_shape()
-	_ready_wavs()
+	_ready_editor()
 
 
 func _ready_shape() -> void:
@@ -88,17 +80,11 @@ func _ready_shape() -> void:
 		nodSaved.text = "Saving works when the demo is run from Godot"
 
 
-func _ready_wavs() -> void:
-	for strSlot: String in STR_SLOTS:
-		nodSlots.add_item(strSlot)
-	for strRate: String in STR_RATES:
-		nodRates.add_item(strRate)
-	nodSlots.item_selected.connect(func(_intIndex: int) -> void: _show_wavs())
-	nodRates.item_selected.connect(_set_rate)
-	$Column/Wavs/Load.pressed.connect(nodPicker.popup_centered_ratio.bind(0.7))
-	$Column/Wavs/Clear.pressed.connect(_clear_wav)
-	nodPicker.file_selected.connect(_load_wav)
-	_show_wavs()
+func _ready_editor() -> void:
+	nodEditor.nodTunes = nodTunes
+	nodEditor.arrStyles = arrChoices
+	nodEditor.generated.connect(_hear_new)
+	nodSounds.pressed.connect(func() -> void: _show_editor(not nodEditor.visible))
 
 
 ## The space bar, before it can press whichever button was clicked last. In the name box it is a space.
@@ -143,7 +129,6 @@ func _play() -> void:
 	nodTunes.play(arrChoices[nodStyles.selected], int(nodSeed.value), 0.4)
 	# With 0 it has picked one.
 	nodSeed.value = nodTunes.intWaitingSeed
-	_show_wavs()
 
 
 ## The style and the number of what is playing now, which may be the next song by itself.
@@ -151,7 +136,6 @@ func _show_song(objSong: NtSong) -> void:
 	if arrChoices.has(objSong.resStyle):
 		nodStyles.selected = arrChoices.find(objSong.resStyle)
 	nodSeed.value = objSong.intSeed
-	_show_wavs()
 
 
 # ---------------------------------------------------------------- key, tempo and saving
@@ -180,58 +164,37 @@ func _save() -> void:
 	nodSaved.text = "Saved as %s, now in the style menu" % resNew.resource_path.get_file()
 
 
-# ---------------------------------------------------------------- WAVs
+# ---------------------------------------------------------------- the sound editor
 
-## The WAVs of the style in the menu.
-func _wavs() -> Dictionary[NtStyle.Slot, NtWav]:
-	return arrChoices[nodStyles.selected].dicWavs
-
-
-func _load_wav(strPath: String) -> void:
-	var resWav: NtWav = NtWav.from_file(strPath, INT_RATES[nodRates.selected])
-	if resWav == null:
-		nodLoaded.text = "%s cannot be read as a WAV" % strPath.get_file()
-		return
-	resWav.resource_name = strPath.get_file()
-	_put_wav(resWav)
-
-
-func _clear_wav() -> void:
-	_put_wav(null)
-
-
-## A new one, as what was worked out for the old rate no longer holds.
-func _set_rate(intIndex: int) -> void:
-	var resOld: NtWav = _wavs().get(nodSlots.selected)
-	if resOld == null:
-		return
-	var resWav: NtWav = NtWav.new()
-	resWav.resource_name = resOld.resource_name
-	resWav.sndWav = resOld.sndWav
-	resWav.fltDb = resOld.fltDb
-	resWav.fltNote = resOld.fltNote
-	resWav.intRate = INT_RATES[intIndex]
-	_put_wav(resWav)
-
-
-## Into the slot that is picked, or out of it with null. The song goes on with it from the next four bars.
-func _put_wav(resWav: NtWav) -> void:
-	if resWav == null:
-		_wavs().erase(nodSlots.selected)
+## Swaps everything but the player's own row for the editor, or back.
+func _show_editor(bolOn: bool) -> void:
+	for nodRow: Control in $Column.get_children():
+		if nodRow != nodEditor and nodRow != $Column/Player:
+			nodRow.visible = not bolOn
+	nodSounds.text = "Back to the player" if bolOn else "Sounds and ambience"
+	if bolOn:
+		nodEditor.open(arrChoices[nodStyles.selected])
 	else:
-		_wavs()[nodSlots.selected as NtStyle.Slot] = resWav
-	nodTunes.rewrite()
-	_show_wavs()
+		nodEditor.close()
 
 
-func _show_wavs() -> void:
-	var resHere: NtWav = _wavs().get(nodSlots.selected)
-	if resHere != null:
-		nodRates.selected = maxi(INT_RATES.find(resHere.intRate), 0)
-	var pckAll: PackedStringArray = PackedStringArray()
-	for intSlot: NtStyle.Slot in _wavs():
-		pckAll.append("%s: %s" % [STR_SLOTS[intSlot].get_slice(" (", 0), _wavs()[intSlot].resource_name])
-	nodLoaded.text = "%s plays no WAVs yet" % arrChoices[nodStyles.selected].strName if pckAll.is_empty() else ",  ".join(pckAll)
+## A style has new sounds. Its song goes on with them from the next four bars, or starts if something else was playing.
+func _hear_new(resStyle: NtStyle, bolTuneNew: bool, bolAmbienceNew: bool) -> void:
+	if bolAmbienceNew:
+		nodAmbiences.selected = 0
+		nodTunes.play_ambience(null)
+	if nodTunes.resArea != null and nodTunes.resArea != resStyle:
+		# Another area's ambience and next song would take its place.
+		var intArea: int = arrAreas.find(resStyle) + 1
+		nodArea.selected = intArea
+		_enter(intArea)
+	nodStyles.selected = arrChoices.find(resStyle)
+	if not nodTunes.bolOn or nodTunes.bolWaiting or nodTunes.bolResting or nodTunes.objSong.resStyle != resStyle:
+		_play()
+		return
+	nodTunes.bolPaused = false
+	if bolTuneNew:
+		nodTunes.rewrite()
 
 
 func _random() -> void:
