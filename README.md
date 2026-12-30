@@ -17,6 +17,9 @@ In the demo you can also:
 - **Load your own WAVs:** pick what it is (bass, lead, kick...) and its rate, then load it. It belongs to the style in the menu until you
   close the demo or save it. A saved style holds the sound itself, so check you may share a sample before you commit the file.
 
+Songs do not all start alike: some build up over eight bars, some kick straight in, and the Undead creep up on you. Some
+have a middle 8, some do not.
+
 ## The styles
 
 | Style | What it is | Tempo |
@@ -130,6 +133,9 @@ it is stretched, how high it reaches and its loop's length. Then put it in a sty
 - **A style:** open a file in `addons/noise_tunes/styles/`. Rhythms are written one character a step, as in a tracker
   (`X...X...X...X...`). A copy of a file in that folder is a new style.
 - **A faction's motif:** `strMotif` in its style, eight bars of scale steps.
+- **How its songs start:** `strIntros` in its style, one of which is picked for each song. Each is written as in `strForm`, without the
+  name: `C dbpl, C dbpl` crashes straight in with the riff, and empty text goes straight to the verse.
+- **A middle 8 or not:** `fltBridge`, the chance that a song has one. Without it, a verse keeps two choruses apart where it has to.
 - **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, bits. Styles share them.
 
 ### Your own WAVs as instruments
@@ -187,7 +193,7 @@ Measured on a cloud machine, not on a real phone or an ordinary PC:
 
 | | Desktop | Web build without threads |
 | --- | --- | --- |
-| From `play()` to the first sound | 0.1 to 1.6 s, mostly under 0.6 s | 1.3 to 2.8 s |
+| From `play()` to the first sound | 0.4 to 1.6 s | 1.4 to 5 s, longest for a song that kicks straight in |
 | Making it | about 3 s of a background thread per song | about 2 ms of a frame, a third of the time or so |
 | Playing it | next to nothing | 0.15 ms a frame |
 

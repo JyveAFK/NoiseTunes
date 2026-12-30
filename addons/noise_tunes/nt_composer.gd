@@ -117,15 +117,69 @@ func _set_mood(fltGloom: float, fltCalm: float) -> void:
 			dicChords["C"] = _chords(resStyle.strCalmChorusChords)
 
 
-## Follows the style's form, making each pattern the first time it is needed.
+## The style's whole form is laid out first, whatever this song leaves out: its patterns are then the same ones in any arrangement.
 func _arrange() -> void:
+	_lay_out(resStyle.strForm)
+	var strSongForm: PackedStringArray = _song_form()
+	if strSongForm != resStyle.strForm:
+		objSong.arrOrder.clear()
+		objSong.arrSections.clear()
+		_lay_out(strSongForm)
+
+
+## The style's form with this song's own opening, and with or without its middle 8. It has dice of its own, so the tunes do
+## not depend on it.
+func _song_form() -> PackedStringArray:
+	var objFormDice: RandomNumberGenerator = RandomNumberGenerator.new()
+	objFormDice.seed = hash([objSong.intSeed, resStyle.tunes_name(), "form"])
+	var intOpening: int = objFormDice.randi()
+	var bolBridge: bool = objFormDice.randf() < resStyle.fltBridge or resStyle.fltBridge >= 1.0
+	var strOut: PackedStringArray = PackedStringArray()
+	var intFrom: int = 0
+	if not resStyle.strIntros.is_empty():
+		var strOpening: String = resStyle.strForm[0].get_slice(" ", 0)
+		while intFrom < resStyle.strForm.size() and resStyle.strForm[intFrom].get_slice(" ", 0) == strOpening:
+			intFrom += 1
+		# A form that is all one section has no intro to change.
+		if intFrom == resStyle.strForm.size():
+			return resStyle.strForm
+		for strLine: String in resStyle.strIntros[intOpening % resStyle.strIntros.size()].split(",", false):
+			if strLine.strip_edges() != "":
+				strOut.append("%s %s" % [strOpening, strLine.strip_edges()])
+	var strVerse: String = ""
+	var strBefore: String = ""
+	for intLine: int in range(intFrom, resStyle.strForm.size()):
+		var strLine: String = resStyle.strForm[intLine]
+		var strKind: String = strLine.get_slice(" ", 1)
+		if strKind == "B" and not bolBridge:
+			# Between two choruses a verse takes its place, or they would run into one.
+			if strBefore == "C" and strVerse != "" and _kind_after_bridge(intLine) == "C":
+				strOut.append(strVerse)
+			continue
+		if strKind == "V":
+			strVerse = strLine
+		strBefore = strKind
+		strOut.append(strLine)
+	return resStyle.strForm if strOut.is_empty() else strOut
+
+
+func _kind_after_bridge(intFrom: int) -> String:
+	for intLine: int in range(intFrom, resStyle.strForm.size()):
+		var strKind: String = resStyle.strForm[intLine].get_slice(" ", 1)
+		if strKind != "B":
+			return strKind
+	return ""
+
+
+## Follows a form, making each pattern the first time it is needed.
+func _lay_out(strForm: PackedStringArray) -> void:
 	var intInSection: int = 0
-	for intLine: int in resStyle.strForm.size():
-		var pckWords: PackedStringArray = resStyle.strForm[intLine].split(" ", false)
+	for intLine: int in strForm.size():
+		var pckWords: PackedStringArray = strForm[intLine].split(" ", false)
 		var strKind: String = pckWords[1]
 		var strParts: String = pckWords[2]
-		var bolFirst: bool = intLine == 0 or not resStyle.strForm[intLine - 1].begins_with(pckWords[0])
-		var bolLast: bool = intLine == resStyle.strForm.size() - 1 or not resStyle.strForm[intLine + 1].begins_with(pckWords[0])
+		var bolFirst: bool = intLine == 0 or not strForm[intLine - 1].begins_with(pckWords[0])
+		var bolLast: bool = intLine == strForm.size() - 1 or not strForm[intLine + 1].begins_with(pckWords[0])
 		intInSection = 0 if bolFirst else intInSection + 1
 		var bolDrums: bool = strParts.contains("d")
 		var strKick: String = strKind if bolDrums else ""

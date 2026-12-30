@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://addons/noise_tunes/nt_patch.gd" id="1_uumju"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/arp_harpsichord.tres" id="2_1pqn5"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/bass_deep.tres" id="3_tpk1f"]
-[ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/bell_shrine.tres" id="4_d2un1"]
+[ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/bell_crypt.tres" id="4_d2un1"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/bell_toll.tres" id="5_aaq8b"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/pad_crypt_choir.tres" id="6_s27ph"]
 [ext_resource type="Resource" path="res://addons/noise_tunes/styles/instruments/crash.tres" id="7_je30y"]
@@ -19,6 +19,8 @@ script = ExtResource("12_gwmr6")
 strName = "Undead"
 vc2Bpm = Vector2(72, 82)
 strForm = PackedStringArray("Intro C pl", "Intro V pb", "Verse V dbp", "Verse V dbpa", "Verse V dbpal", "Verse V dbpal", "Chorus C dbpal", "Chorus C dbpal", "Break B pal", "Break B bpal", "Chorus2 C dbpah", "Chorus2 C dbpah", "Outro V bpa", "Outro C pl")
+strIntros = PackedStringArray("C pl, V pb", "C p, C pl, V pb", "C p, V pb, V bpl")
+fltBridge = 0.75
 strScales = PackedStringArray("0 2 3 5 7 8 10")
 strVerseChords = PackedStringArray("0 0 5 4", "0 5 3 4", "0 3 0 4")
 strChorusChords = PackedStringArray("0 5 4 0")
