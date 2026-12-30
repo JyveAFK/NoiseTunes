@@ -1,0 +1,73 @@
+# NoiseTunes
+
+Endless procedural synthwave for Godot 4.8, made the way an Amiga tracker makes it: short synth samples, 64-row
+patterns, channels, and tick effects such as the 0xy arpeggio. Made for [BubbleCity](https://github.com/JyveAFK/BubbleCity),
+but it stands alone. Everything is GDScript: no sound files, no native plugin.
+
+Open the project and press Play for a demo with a tracker display. Pick a style and a song number; the same two
+always give the same song.
+
+## The styles
+
+| Style | What it is | Tempo |
+| --- | --- | --- |
+| Outrun | Driving synthwave: gated snare, octave bass, big saw leads | 98 to 116 |
+| Darkwave | Post-punk bass line up front, cold pads, hollow leads | 104 to 126 |
+| Darksynth | Distorted galloping bass, hard kick, menacing scales | 112 to 132 |
+| Neon Rain | Slow and dreamy, four-note chords, electric piano and glass | 74 to 90 |
+| Cracktro | Amiga demo scene: 8-bit samples, chip arpeggio chords | 122 to 146 |
+| Black Ice | Sparse and deep, nearly no drums | 60 to 74 |
+| Street Magic | Ritual drums, shrine bells and exotic scales: cyberpunk with a hint of fantasy | 88 to 104 |
+
+## Using it in a game
+
+Copy `addons/noise_tunes/` into the game. There is no plugin to switch on.
+
+```gdscript
+var nodTunes: NoiseTunes = NoiseTunes.new()
+add_child(nodTunes)
+nodTunes.play()                                                                     # any style, any song
+nodTunes.play(load("res://addons/noise_tunes/styles/darkwave.tres"), 11440)         # this one, every time
+nodTunes.fltIntensity = 0.5                                                         # pad, arp, bass and light drums
+nodTunes.fltMuffled = 0.8                                                           # behind a menu, or indoors
+nodTunes.stop()
+```
+
+When a song ends the next one starts, in any of `arrStyles`. `song_started` tells you which, for a "now playing"
+card. Sound goes to a "Tunes" bus inside the game's "Music" bus if it has one.
+
+`fltIntensity` brings the parts in one by one: pad, arp, bass, drums, lead. They always play in step, so it can
+follow the game from moment to moment.
+
+## Changing the sound
+
+- **A style:** open a file in `addons/noise_tunes/styles/`. Rhythms are written one character a step, as in a tracker
+  (`X...X...X...X...`). A copy of a file in that folder is a new style.
+- **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, bits. Styles share them.
+
+## How it works
+
+| File | What |
+| --- | --- |
+| `noise_tunes.gd` | `NoiseTunes`: the node. Has patterns made ahead of time, plays them, mixes the parts |
+| `nt_composer.gd` | `NtComposer`: a style and a seed in, an `NtSong` out: chords, bass, arps, drums and fills, and a tune with repeated motifs |
+| `nt_song.gd`, `nt_pattern.gd`, `nt_channel.gd` | The song: the order list, four-bar patterns, and rows of note, volume and effect |
+| `nt_render_job.gd` | `NtRenderJob`: the tracker: plays one pattern into memory, six ticks a row |
+| `nt_voice.gd`, `nt_drum_voice.gd`, `nt_sample.gd` | Make the samples from the instruments |
+| `nt_style.gd`, `nt_patch.gd`, `nt_drum_patch.gd` | The values of a style, a synth sound and a drum |
+
+Each pattern is made once and played as often as the song asks for it. It is made on a thread; in a web build without
+threads it is made in slices of `fltFrameMs` a frame. If the next four bars are ever not ready, the last four repeat.
+
+## What it costs
+
+Measured on a cloud machine, not on a real phone or an ordinary PC:
+
+| | Desktop | Web build without threads |
+| --- | --- | --- |
+| From `play()` to the first sound | 0.1 to 1.6 s, mostly under 0.6 s | 1.3 s |
+| Making it | about 3 s of a background thread per song | about 2 ms of a frame, a third of the time or so |
+| Playing it | next to nothing | 0.15 ms a frame |
+
+It takes up to about 70 MB of memory. Turning `intRate` down lowers both that and the work; `bolRoom` turns off the reverb and
+chorus.
