@@ -5,7 +5,7 @@ extends Node
 ## on a thread, or a little each frame where there are none (a web build). Playing them back costs
 ## next to nothing.
 ##
-## A game with music for each area calls enter_area() as the player crosses over, and keeps fltRain and fltDawn up to date:
+## A game with music for each area calls enter_area() as the player crosses over, and keeps fltGloom and fltCalm up to date:
 ## those are heard at once in the mix, and in what is played from the next song on.
 ##
 ## A style can have an ambience, a stretched sound kept well under the tunes. While the player is at a screen, or whenever the game
@@ -27,15 +27,15 @@ const FLT_LEVEL_DB: float = -2.0
 ## The intensity at which each part (NtSong.Part) comes in, and is fully there.
 const VC2_PART_IN: Array[Vector2] = [Vector2(0.4, 0.55), Vector2(0.2, 0.35), Vector2(-1.0, 0.0), Vector2(0.05, 0.2), Vector2(0.6, 0.8)]
 const INT_BLOCK: int = 2048
-## How fast the mix follows the rain and the dawn, a second: gusts are not heard, a shower is.
+## How fast the mix follows the gloom and the calm, a second: a gust of rain is not heard, a shower is.
 const FLT_MOOD_SPEED: float = 0.08
-## By NtSong.Part: how much louder each is in a downpour and at sunrise, dB. The drums are the style's own.
-const FLT_RAIN_DB: Array[float] = [0.0, 0.0, 3.0, -3.0, -1.0]
-const FLT_DAWN_DB: Array[float] = [0.0, -5.0, 2.0, 0.0, -1.0]
-## Taken off everything in a downpour, dB, for what the pad and the reverb add.
-const FLT_RAIN_TRIM_DB: float = -2.5
-## What a downpour leaves of the high end, Hz.
-const FLT_RAIN_HZ: float = 3800.0
+## By NtSong.Part: how much louder each is at full gloom and at full calm, dB. The drums are the style's own.
+const FLT_GLOOM_DB: Array[float] = [0.0, 0.0, 3.0, -3.0, -1.0]
+const FLT_CALM_DB: Array[float] = [0.0, -5.0, 2.0, 0.0, -1.0]
+## Taken off everything at full gloom, dB, for what the pad and the reverb add.
+const FLT_GLOOM_TRIM_DB: float = -2.5
+## What full gloom leaves of the high end, Hz.
+const FLT_GLOOM_HZ: float = 3800.0
 const FLT_OPEN_HZ: float = 16000.0
 ## Songs are written this many entries before the last one ends.
 const INT_AHEAD: int = 4
@@ -59,10 +59,10 @@ const INT_MAKE_AHEAD: int = 6
 @export_range(0.0, 1.0) var fltTension: float = 0.0
 ## Shuts out the high end, 0 to 1: indoors, under water, or behind a menu.
 @export_range(0.0, 1.0) var fltMuffled: float = 0.0
-## How hard it rains, 0 to 1: fewer drums, more pad and reverb, a darker, slower sound.
-@export_range(0.0, 1.0) var fltRain: float = 0.0
-## How near the dawn is, 0 to 1 at sunrise: the music thins out and its chords brighten.
-@export_range(0.0, 1.0) var fltDawn: float = 0.0
+## Gloom, 0 to 1: fewer drums, more pad and reverb, a darker, slower sound. For rain, a cave or bad news.
+@export_range(0.0, 1.0) var fltGloom: float = 0.0
+## Calm, 0 to 1: the drums and bass thin out and the chords brighten. For a sunrise or a safe place.
+@export_range(0.0, 1.0) var fltCalm: float = 0.0
 ## How soon the music follows the player into another area, in bars, four at a time. 0 lets the song finish first.
 @export_range(0, 64, 4) var intAreaBars: int = 0
 @export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
@@ -128,9 +128,9 @@ var bolWaiting: bool = false
 ## The music of the area the player is in (null: any of arrStyles), and how many bars ago they crossed into it.
 var resArea: NtStyle
 var intBarsSince: int = 0
-## The rain and the dawn as the mix has them now.
-var fltRainNow: float = 0.0
-var fltDawnNow: float = 0.0
+## The gloom and the calm as the mix has them now.
+var fltGloomNow: float = 0.0
+var fltCalmNow: float = 0.0
 var nodAmbience: NtAmbiencePlayer
 ## One the game has asked for, whatever the area.
 var resOwnAmbience: NtAmbience
@@ -327,8 +327,8 @@ func _process(fltDelta: float) -> void:
 		if bolWaiting:
 			_begin()
 	_switch_tune(fltDelta)
-	fltRainNow = move_toward(fltRainNow, fltRain, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltRain
-	fltDawnNow = move_toward(fltDawnNow, fltDawn, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltDawn
+	fltGloomNow = move_toward(fltGloomNow, fltGloom, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltGloom
+	fltCalmNow = move_toward(fltCalmNow, fltCalm, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltCalm
 	_work()
 	if bolStarting and not bolResting and bolTune and _is_ready(objSong, intEntry):
 		_start_players()
@@ -402,7 +402,7 @@ func _begin() -> void:
 	bolStarting = true
 	bolResume = false
 	intSongSeed = intWaitingSeed
-	objSong = NtComposer.compose(resWaitingStyle, intSongSeed, fltRain, fltDawn)
+	objSong = NtComposer.compose(resWaitingStyle, intSongSeed, fltGloom, fltCalm)
 	objNextSong = null
 	intEntry = 0
 	intAt = 0
@@ -579,7 +579,7 @@ func _next_entry() -> void:
 
 func _write_next() -> void:
 	var intSeed: int = hash([intSongSeed, "next"]) % 999999 + 1
-	objNextSong = NtComposer.compose(_any_style(intSeed), intSeed, fltRain, fltDawn)
+	objNextSong = NtComposer.compose(_any_style(intSeed), intSeed, fltGloom, fltCalm)
 
 
 func _change_song() -> void:
@@ -607,9 +607,9 @@ func _forget() -> void:
 
 func _part_db(intPart: int) -> float:
 	var vc2In: Vector2 = VC2_PART_IN[intPart]
-	var fltMoodDb: float = FLT_RAIN_DB[intPart] * fltRainNow + FLT_DAWN_DB[intPart] * fltDawnNow
+	var fltMoodDb: float = FLT_GLOOM_DB[intPart] * fltGloomNow + FLT_CALM_DB[intPart] * fltCalmNow
 	if intPart == NtSong.Part.DRUMS and objSong != null:
-		fltMoodDb += objSong.resStyle.fltRainDrumsDb * fltRainNow + objSong.resStyle.fltDawnDrumsDb * fltDawnNow
+		fltMoodDb += objSong.resStyle.fltGloomDrumsDb * fltGloomNow + objSong.resStyle.fltCalmDrumsDb * fltCalmNow
 	var fltShare: float = smoothstep(vc2In.x, vc2In.y, fltIntensity)
 	fltShare = maxf(fltShare, fltTension) if intPart == NtSong.Part.BASS else fltShare * (1.0 - fltTension)
 	return maxf(linear_to_db(fltShare) + fltMoodDb, FLT_SILENT_DB)
@@ -618,11 +618,11 @@ func _part_db(intPart: int) -> float:
 func _mix_parts(fltDelta: float) -> void:
 	for intPart: int in NtSong.INT_PARTS:
 		arrPlayers[intPart].volume_db = move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_RAIN_TRIM_DB * fltRainNow + maxf(linear_to_db(fltFade * fltTuneShare), FLT_SILENT_DB))
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001 or fltRainNow > 0.001)
-	fxLow.cutoff_hz = FLT_OPEN_HZ * pow(400.0 / FLT_OPEN_HZ, fltMuffled) * pow(FLT_RAIN_HZ / FLT_OPEN_HZ, fltRainNow * (1.0 - fltMuffled))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_GLOOM_TRIM_DB * fltGloomNow + maxf(linear_to_db(fltFade * fltTuneShare), FLT_SILENT_DB))
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001 or fltGloomNow > 0.001)
+	fxLow.cutoff_hz = FLT_OPEN_HZ * pow(400.0 / FLT_OPEN_HZ, fltMuffled) * pow(FLT_GLOOM_HZ / FLT_OPEN_HZ, fltGloomNow * (1.0 - fltMuffled))
 	if fxReverb != null and objSong != null:
-		fxReverb.wet = objSong.resStyle.fltReverb * 0.6 + 0.18 * fltRainNow + 0.1 * fltDawnNow
+		fxReverb.wet = objSong.resStyle.fltReverb * 0.6 + 0.18 * fltGloomNow + 0.1 * fltCalmNow
 
 
 func _make_buses() -> void:

@@ -85,15 +85,15 @@ enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, C
 @export var resHum: NtPatch
 
 @export_group("Mood")
-## In the rain: how much slower a song goes, how much quieter its drums are, and other drums that take over (empty: the
+## Gloom: how much slower a song goes, how much quieter its drums are, and other drums that take over (empty: the
 ## usual ones).
-@export_range(0.7, 1.0) var fltRainTempo: float = 0.93
-@export var fltRainDrumsDb: float = -7.0
-@export var strRainDrums: PackedStringArray = PackedStringArray()
-## Near dawn: how much quieter the drums are, and brighter chords for under the same tunes (empty: the usual ones).
-@export var fltDawnDrumsDb: float = -14.0
-@export var strDawnVerseChords: PackedStringArray = PackedStringArray()
-@export var strDawnChorusChords: PackedStringArray = PackedStringArray()
+@export_range(0.7, 1.0) var fltGloomTempo: float = 0.93
+@export var fltGloomDrumsDb: float = -7.0
+@export var strGloomDrums: PackedStringArray = PackedStringArray()
+## Calm: how much quieter the drums are, and brighter chords for under the same tunes (empty: the usual ones).
+@export var fltCalmDrumsDb: float = -14.0
+@export var strCalmVerseChords: PackedStringArray = PackedStringArray()
+@export var strCalmChorusChords: PackedStringArray = PackedStringArray()
 
 @export_group("Ambience")
 ## What is heard very quietly under the tunes, and alone when they rest. Null: only the tunes.

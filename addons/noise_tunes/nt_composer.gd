@@ -1,13 +1,13 @@
 class_name NtComposer
 extends RefCounted
-## Writes a song from an NtStyle and a seed, and the weather and time it starts in: the same ones always give the same song.
-## Rain and dawn change its tempo, drums and chords, and never its tunes. Only the notes are made
+## Writes a song from an NtStyle and a seed, and the mood it starts in: the same ones always give the same song.
+## Gloom and calm change its tempo, drums and chords, and never its tunes. Only the notes are made
 ## here, which takes a few milliseconds; NtRenderJob turns them into sound.
 
 const INT_ROWS: int = NtPattern.INT_ROWS
 const INT_BAR: int = 16
 const INT_BARS: int = 4
-## Rain and dawn change what is written from this much of them.
+## Gloom and calm change what is written from this much of them.
 const FLT_MOOD: float = 0.4
 const STR_BELOW: String = "abcdefg"
 const STR_KEYS: Array[String] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -48,13 +48,13 @@ class Motif:
 	var intStart: int = 0
 
 
-## fltRain: 0 is dry, 1 a downpour. fltDawn: 0 is night, 1 sunrise.
-static func compose(resNewStyle: NtStyle, intSeed: int, fltRain: float = 0.0, fltDawn: float = 0.0) -> NtSong:
+## fltGloom and fltCalm: 0 is none, 1 all the way.
+static func compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float = 0.0, fltCalm: float = 0.0) -> NtSong:
 	var objComposer: NtComposer = NtComposer.new()
-	return objComposer._compose(resNewStyle, intSeed, fltRain, fltDawn)
+	return objComposer._compose(resNewStyle, intSeed, fltGloom, fltCalm)
 
 
-func _compose(resNewStyle: NtStyle, intSeed: int, fltRain: float, fltDawn: float) -> NtSong:
+func _compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float, fltCalm: float) -> NtSong:
 	resStyle = resNewStyle
 	objDice.seed = hash([intSeed, resStyle.strName])
 	objSong = NtSong.new()
@@ -89,22 +89,22 @@ func _compose(resNewStyle: NtStyle, intSeed: int, fltRain: float, fltDawn: float
 		_with_wav(resStyle.resClap, NtStyle.Slot.CLAP), _with_wav(resStyle.resTom, NtStyle.Slot.TOM),
 		_with_wav(resStyle.resCrash, NtStyle.Slot.CRASH)])
 	dicMotifs = {"V": _make_motif(false), "C": _make_motif(true), "B": _make_motif(false)}
-	_set_mood(fltRain, fltDawn)
+	_set_mood(fltGloom, fltCalm)
 	_arrange()
 	return objSong
 
 
 ## Last, once the rest is picked, so that a song is the same one in any mood.
-func _set_mood(fltRain: float, fltDawn: float) -> void:
-	objSong.fltBpm = roundf(objSong.fltBpm * lerpf(1.0, resStyle.fltRainTempo, clampf(fltRain, 0.0, 1.0)))
-	if fltRain >= FLT_MOOD and not resStyle.strRainDrums.is_empty():
-		var strGroove: String = _pick(resStyle.strRainDrums)
+func _set_mood(fltGloom: float, fltCalm: float) -> void:
+	objSong.fltBpm = roundf(objSong.fltBpm * lerpf(1.0, resStyle.fltGloomTempo, clampf(fltGloom, 0.0, 1.0)))
+	if fltGloom >= FLT_MOOD and not resStyle.strGloomDrums.is_empty():
+		var strGroove: String = _pick(resStyle.strGloomDrums)
 		dicDrums = {"V": strGroove, "C": strGroove, "B": strGroove}
-	if fltDawn >= FLT_MOOD:
-		if not resStyle.strDawnVerseChords.is_empty():
-			dicChords["V"] = _chords(resStyle.strDawnVerseChords)
-		if not resStyle.strDawnChorusChords.is_empty():
-			dicChords["C"] = _chords(resStyle.strDawnChorusChords)
+	if fltCalm >= FLT_MOOD:
+		if not resStyle.strCalmVerseChords.is_empty():
+			dicChords["V"] = _chords(resStyle.strCalmVerseChords)
+		if not resStyle.strCalmChorusChords.is_empty():
+			dicChords["C"] = _chords(resStyle.strCalmChorusChords)
 
 
 ## Follows the style's form, making each pattern the first time it is needed.

@@ -1,5 +1,5 @@
 extends Control
-## Try the music out: pick a style and a song number, turn how much is going on up and down, change the weather, and walk
+## Try the music out: pick a style and a song number, turn how much is going on up and down, change its mood, and walk
 ## into another faction's area. The bottom row is the ambience under the tune, and the tune's breaks.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
@@ -31,7 +31,7 @@ func _ready() -> void:
 	$Column/Top/Play.pressed.connect(_play)
 	$Column/Top/Random.pressed.connect(_random)
 	$Column/Top/Stop.pressed.connect(nodTunes.stop)
-	for strSlider: String in ["Intensity", "Muffled", "Rain", "Dawn", "Tension"]:
+	for strSlider: String in ["Intensity", "Muffled", "Gloom", "Calm", "Tension"]:
 		var nodSlider: HSlider = get_node("Column/Bottom/" + strSlider)
 		nodSlider.value_changed.connect(func(fltValue: float) -> void: nodTunes.set("flt" + strSlider, fltValue))
 	arrAmbiences = NoiseTunes.all_ambiences()
