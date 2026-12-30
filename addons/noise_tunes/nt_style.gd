@@ -19,6 +19,12 @@ enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, C
 ## What is played when, four bars a line: a name, a kind of passage (V verse, C chorus, B bridge), and the parts:
 ## d drums, b bass, p pad, a arp, l lead, h lead with a second voice.
 @export var strForm: PackedStringArray = PackedStringArray()
+## Ways to open, in place of the form's first section; one is picked for each song. Each is its four-bar lines with commas between,
+## without the name: "V p, V pa". Empty text is no intro at all. List one twice and it comes up twice as often. With none
+## here, every song opens as in the form.
+@export var strIntros: PackedStringArray = PackedStringArray()
+## The chance that a song has its middle 8, the form's B lines.
+@export_range(0.0, 1.0) var fltBridge: float = 1.0
 
 @export_group("Harmony")
 ## The key of every song. Auto: one is picked for each.
