@@ -5,7 +5,17 @@ patterns, channels, and tick effects such as the 0xy arpeggio. Made for [BubbleC
 but it stands alone. Everything is GDScript: no sound files needed, no native plugin.
 
 Open the project and press Play for a demo with a tracker display. Pick a style and a song number; the same two
-always give the same song.
+always give the same song. Song number 0 picks one for you and shows its number.
+
+In the demo you can also:
+
+- **Jump around:** the blocks above the tracker are the song, four bars each. Click one, and the song goes there when the bars that are
+  playing end.
+- **Set the key and the BPM:** both are Auto until you change them. The song that is playing follows from the next four bars on.
+- **Save as style:** writes the style, with your key, BPM and WAVs, to a new file beside the one it came from, and adds it to the menu.
+  What is on Auto stays as it was in the style. Song numbers keep their tunes. It only works when the demo is run from Godot.
+- **Load your own WAVs:** pick what it is (bass, lead, kick...) and its rate, then load it. It belongs to the style in the menu until you
+  close the demo or save it. A saved style holds the sound itself, so check you may share a sample before you commit the file.
 
 ## The styles
 
@@ -70,6 +80,20 @@ nodTunes.fltTension = 1.0                                                       
 
 The mix follows gloom and calm as they change, over some seconds. Tempo, chords and other drums change with the next song. The
 motif, scale and instruments never change with them. Set all of these as often as you like, every frame included.
+
+### Key, tempo and place in the song
+
+```gdscript
+nodTunes.intKey = 9                                                                 # every song in A (0 is C); -1: the style's choice
+nodTunes.fltBpm = 100.0                                                             # exactly, in any mood; 0: the style's choice
+nodTunes.rewrite()                                                                  # the song that is playing follows too, or its style's new WAVs
+nodTunes.jump_to(6)                                                                 # an entry of objSong.arrOrder, at the end of these four bars
+nodTunes.save_style(load("res://addons/noise_tunes/styles/darkwave.tres"), "Dark A") # a new file; only when run from Godot
+```
+
+- `intKey` and `fltBpm` count from the next song on. They move a song without changing its tune.
+- `rewrite()` and `jump_to()` wait for the end of the four bars, and for the sound to be made, so the music stays in time.
+- A style has its own `Key`, and `Tunes Of`: the name of a style whose tunes its song numbers give.
 
 ### Ambience and breaks
 
@@ -151,7 +175,10 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 | `nt_ambience_job.gd`, `nt_stretch.gd` | Make an ambience's loops: the notes, then the stretch, by [JyveStretch](https://github.com/JyveAFK/JyveStretch)'s method |
 | `nt_style.gd`, `nt_patch.gd`, `nt_drum_patch.gd` | The values of a style, a synth sound and a drum |
 
-Each pattern is made once and played as often as the song asks for it. It is made on a thread; in a web build without
+The demo is in `demo/`: `demo.gd` runs the controls, `song_strip.gd` (`SongStrip`) draws the song's blocks and `tracker_view.gd`
+(`TrackerView`) the tracker.
+
+Each pattern is made once and played as often as the song asks for it; jumping back to one that was let go of makes it again. It is made on a thread; in a web build without
 threads it is made in slices of `fltFrameMs` a frame. If the next four bars are ever not ready, the last four repeat.
 
 ## What it costs

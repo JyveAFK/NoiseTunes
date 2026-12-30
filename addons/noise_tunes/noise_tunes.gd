@@ -63,6 +63,11 @@ const INT_MAKE_AHEAD: int = 6
 @export_range(0.0, 1.0) var fltGloom: float = 0.0
 ## Calm, 0 to 1: the drums and bass thin out and the chords brighten. For a sunrise or a safe place.
 @export_range(0.0, 1.0) var fltCalm: float = 0.0
+## The key of every song, whatever its style. Auto: the style's, or one picked for each song. This and fltBpm count from the next
+## song on; rewrite() has the one that is playing follow too.
+@export_enum("Auto:-1", "C:0", "C#:1", "D:2", "D#:3", "E:4", "F:5", "F#:6", "G:7", "G#:8", "A:9", "A#:10", "B:11") var intKey: int = -1
+## The tempo of every song, beats a minute, exactly: gloom does not slow it. 0: picked from the style's.
+@export_range(0.0, 240.0) var fltBpm: float = 0.0
 ## How soon the music follows the player into another area, in bars, four at a time. 0 lets the song finish first.
 @export_range(0, 64, 4) var intAreaBars: int = 0
 @export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
@@ -103,6 +108,9 @@ const INT_MAKE_AHEAD: int = 6
 var objSong: NtSong
 var objNextSong: NtSong
 var intEntry: int = 0
+## Where the game has asked to jump to, or -1, and the same song written anew. Both wait for the end of the four bars.
+var intJump: int = -1
+var objRewrite: NtSong
 var intSongSeed: int = 1
 ## Frames into the current four bars, and whether anything is playing or still waiting for its first sound.
 var intAt: int = 0
@@ -247,6 +255,53 @@ func enter_area(resStyle: NtStyle) -> void:
 		_write_next()
 
 
+## Goes on from another place in the song (an entry of objSong.arrOrder) at the end of the four bars that are playing, or of a later
+## four if its sound is not made by then.
+func jump_to(intTo: int) -> void:
+	if not _is_song_on() or intTo < 0 or intTo >= _coming_song().arrOrder.size():
+		return
+	intJump = intTo
+	if not bolPlaying:
+		_take_cue()
+
+
+## Has the song that is playing follow a change of intKey, fltBpm or its style (such as a new WAV), from the next four bars on. It
+## is the same song and stays where it was.
+func rewrite() -> void:
+	objNextSong = null
+	if not _is_song_on():
+		return
+	objRewrite = _compose(objSong.resStyle, intSongSeed)
+	if intJump >= objRewrite.arrOrder.size():
+		intJump = -1
+	if not bolPlaying:
+		intJump = mini(intEntry, objRewrite.arrOrder.size() - 1) if intJump < 0 else intJump
+		_take_cue()
+	else:
+		_check_rewrite()
+	_plan_next()
+
+
+## Writes a copy of a style to a new file beside it, with its WAVs, and with intKey and fltBpm if they are set. Its song numbers keep
+## their tunes. Null if the name is empty or taken, or the folder cannot be written to, as in an exported game.
+func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
+	var strFile: String = strNewName.strip_edges().to_snake_case().validate_filename().replace(".", "_") + ".tres"
+	if strFile == ".tres" or ResourceLoader.exists(STR_STYLES + strFile) or ResourceLoader.exists(STR_FACTIONS + strFile):
+		return null
+	var resNew: NtStyle = resFrom.duplicate() as NtStyle
+	resNew.dicWavs = resFrom.dicWavs.duplicate()
+	resNew.strName = strNewName.strip_edges()
+	resNew.strTunesOf = resFrom.tunes_name()
+	if intKey >= 0:
+		resNew.intKey = intKey
+	if fltBpm > 0.0:
+		resNew.vc2Bpm = Vector2.ONE * clampf(fltBpm, NtComposer.VC2_BPM.x, NtComposer.VC2_BPM.y)
+	var strPath: String = (STR_FACTIONS if resFrom.resource_path.begins_with(STR_FACTIONS) else STR_STYLES) + strFile
+	if ResourceSaver.save(resNew, strPath) != OK:
+		return null
+	return load(strPath) as NtStyle
+
+
 ## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in. 0 waits for play().
 func rest(fltSeconds: float = 0.0) -> void:
 	bolOn = true
@@ -306,6 +361,16 @@ func _is_early() -> bool:
 	return intAreaBars > 0 and resArea != null and objSong.resStyle != resArea
 
 
+## Whether there is a song that is playing or about to, and not on its way out.
+func _is_song_on() -> bool:
+	return objSong != null and bolOn and not bolWaiting and not bolResting
+
+
+## A song in the mood, key and tempo of now.
+func _compose(resStyle: NtStyle, intSeed: int) -> NtSong:
+	return NtComposer.compose(resStyle, intSeed, fltGloom, fltCalm, intKey, fltBpm)
+
+
 func _any_style(intSeed: int) -> NtStyle:
 	if resArea != null:
 		return resArea
@@ -346,6 +411,8 @@ func _switch_tune(fltDelta: float) -> void:
 	if bolTune or not bolPlaying or fltTuneShare > 0.0:
 		return
 	_silence()
+	if _is_cued():
+		_take_cue()
 	if fltFadeTo > 0.0:
 		bolStarting = true
 		bolResume = true
@@ -402,8 +469,9 @@ func _begin() -> void:
 	bolStarting = true
 	bolResume = false
 	intSongSeed = intWaitingSeed
-	objSong = NtComposer.compose(resWaitingStyle, intSongSeed, fltGloom, fltCalm)
+	objSong = _compose(resWaitingStyle, intSongSeed)
 	objNextSong = null
+	_drop_cue()
 	intEntry = 0
 	intAt = 0
 	_fade_to(1.0, 0.05)
@@ -458,6 +526,8 @@ func _is_ready(objOf: NtSong, intOfEntry: int) -> bool:
 func _next_job() -> NtRenderJob:
 	if objSong == null:
 		return null
+	if _is_cued():
+		return _job_in(_coming_song(), _coming_entry(), INT_MAKE_AHEAD)
 	if objNextSong != null and _is_early() and not _is_ready(objNextSong, 0):
 		return _job_in(objNextSong, 0, 1)
 	var objFound: NtRenderJob = _job_in(objSong, intEntry, INT_MAKE_AHEAD)
@@ -507,7 +577,7 @@ func _work() -> void:
 func _drop_samples() -> void:
 	bolTidy = false
 	var dicUsed: Dictionary[Resource, bool] = {}
-	for objOf: NtSong in [objSong, objNextSong]:
+	for objOf: NtSong in [objSong, objNextSong, objRewrite]:
 		if objOf == null:
 			continue
 		for arrEntry: Array in objOf.arrOrder:
@@ -564,8 +634,14 @@ func _next_entry() -> void:
 		arrTails[intPart] = PackedVector2Array() if objPattern == null else objPattern.pckTail
 	intAt = 0
 	intBarsSince += 4
-	if objNextSong == null and (_is_early() or intEntry >= objSong.arrOrder.size() - INT_AHEAD):
-		_write_next()
+	_plan_next()
+	if _is_cued():
+		if _is_ready(_coming_song(), _coming_entry()):
+			_take_cue()
+			return
+		# At the very end, go round once more rather than on to another song.
+		if intEntry + 1 >= objSong.arrOrder.size():
+			return
 	if _is_early() and intBarsSince >= intAreaBars and _is_ready(objNextSong, 0):
 		_change_song()
 	elif intEntry + 1 < objSong.arrOrder.size():
@@ -573,13 +649,20 @@ func _next_entry() -> void:
 		if _is_ready(objSong, intEntry + 1):
 			intEntry += 1
 			_forget()
+			_check_rewrite()
 	elif _is_ready(objNextSong, 0):
 		_change_song()
 
 
+## Writes the next song once this one is nearly over, or is to be cut short.
+func _plan_next() -> void:
+	if objNextSong == null and (_is_early() or intEntry >= objSong.arrOrder.size() - INT_AHEAD):
+		_write_next()
+
+
 func _write_next() -> void:
 	var intSeed: int = hash([intSongSeed, "next"]) % 999999 + 1
-	objNextSong = NtComposer.compose(_any_style(intSeed), intSeed, fltGloom, fltCalm)
+	objNextSong = _compose(_any_style(intSeed), intSeed)
 
 
 func _change_song() -> void:
@@ -587,20 +670,59 @@ func _change_song() -> void:
 	objNextSong = null
 	intSongSeed = objSong.intSeed
 	intEntry = 0
+	_drop_cue()
 	_announce()
 
 
-## Lets go of the sound of patterns that will not be heard again.
+func _is_cued() -> bool:
+	return intJump >= 0 or objRewrite != null
+
+
+## The song and the entry that a jump or a rewrite leads to.
+func _coming_song() -> NtSong:
+	return objSong if objRewrite == null else objRewrite
+
+
+func _coming_entry() -> int:
+	return intJump if intJump >= 0 else intEntry + 1
+
+
+func _drop_cue() -> void:
+	intJump = -1
+	objRewrite = null
+
+
+## In a song's last four bars there is nothing left to go over to: the change is for the next song.
+func _check_rewrite() -> void:
+	if objRewrite != null and _coming_entry() >= objRewrite.arrOrder.size():
+		_drop_cue()
+
+
+func _take_cue() -> void:
+	intEntry = _coming_entry()
+	intAt = 0
+	if objRewrite != null:
+		objSong = objRewrite
+		bolTidy = true
+	_drop_cue()
+	_forget()
+	_plan_next()
+
+
+## Lets go of the sound of patterns that will not be heard again, unless the game jumps back to them: then they are made again.
 func _forget() -> void:
 	var dicNeeded: Dictionary[NtPattern, bool] = {}
 	for intOf: int in range(intEntry, objSong.arrOrder.size()):
 		for objPattern: NtPattern in objSong.arrOrder[intOf]:
 			if objPattern != null:
 				dicNeeded[objPattern] = true
-	for objPattern: NtPattern in objSong.arrOrder[intEntry - 1]:
-		if objPattern != null and not dicNeeded.has(objPattern):
-			objPattern.pckSound = PackedVector2Array()
-			objPattern.pckTail = PackedVector2Array()
+	for intOf: int in intEntry:
+		for objPattern: NtPattern in objSong.arrOrder[intOf]:
+			# One that is not ready may be in the making, on the thread.
+			if objPattern != null and objPattern.bolReady and not dicNeeded.has(objPattern):
+				objPattern.bolReady = false
+				objPattern.pckSound = PackedVector2Array()
+				objPattern.pckTail = PackedVector2Array()
 
 
 # ---------------------------------------------------------------- the mix

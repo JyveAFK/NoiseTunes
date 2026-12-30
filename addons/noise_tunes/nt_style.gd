@@ -9,6 +9,9 @@ extends Resource
 enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, CRASH }
 
 @export var strName: String = ""
+## Plays the tunes of the style of this name: a song number gives the same tune in both. For a copy of a style under a new name.
+## Empty: tunes of its own.
+@export var strTunesOf: String = ""
 ## Slowest and fastest tempo, beats a minute.
 @export var vc2Bpm: Vector2 = Vector2(95.0, 110.0)
 ## How late the off-beat steps come, as a share of a step.
@@ -18,6 +21,8 @@ enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, C
 @export var strForm: PackedStringArray = PackedStringArray()
 
 @export_group("Harmony")
+## The key of every song. Auto: one is picked for each.
+@export_enum("Auto:-1", "C:0", "C#:1", "D:2", "D#:3", "E:4", "F:5", "F#:6", "G:7", "G#:8", "A:9", "A#:10", "B:11") var intKey: int = -1
 ## Semitones above the key, seven to a scale; one is picked for each song.
 @export var strScales: PackedStringArray = PackedStringArray(["0 2 3 5 7 8 10"])
 ## Chords as steps of the scale, 0 is the home chord; one each bar, or as many bars as fit in four.
@@ -108,3 +113,8 @@ enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, C
 ## How far the kick pushes the other parts down.
 @export_range(0.0, 1.0) var fltPump: float = 0.3
 @export_range(0.0, 1.0) var fltReverb: float = 0.3
+
+
+## The name that goes into the dice with a song's number.
+func tunes_name() -> String:
+	return strName if strTunesOf.is_empty() else strTunesOf
