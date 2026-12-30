@@ -77,6 +77,8 @@ A style can have an ambience (`resAmbience`): a synth sound or a WAV stretched m
 under the tune and tuned to its key. The three factions have one, and `ambiences/` also has City Night and Sewers.
 
 ```gdscript
+nodTunes.bolTune = false                                                            # only the ambience; true: on from where it was
+nodTunes.bolAmbience = false                                                        # only the tune
 nodTunes.fltAmbienceDb = -16.0                                                      # this much quieter than the tune
 nodTunes.prepare_ambience(resNextDoor)                                              # have a style's made early
 nodTunes.play_ambience(load("res://addons/noise_tunes/ambiences/sewers.tres"))      # this one, whatever the area; null: the area's
@@ -91,7 +93,9 @@ nodTunes.rest(30.0)                                                             
   ambience is left alone, a little louder (`fltAmbienceLiftDb`), then a new tune fades in. Leaving the screen ends the break. Where no
   ambience is playing there is no break, unless `bolSilentBreaks` is on.
 - **A paused game** counts as being at a screen, and the music plays on through it. Turn `bolPlayPaused` off for neither.
-- `bolBreaks` turns the breaks off and `bolAmbience` the ambience. Without `bolBreaks`, the game can run it all with `rest()` and `play()`.
+- **On and off:** `bolTune` and `bolAmbience` switch each by itself, over `fltSwitchFade` seconds. With the tune off, `play()` still
+  picks the style whose ambience is heard.
+- `bolBreaks` turns the breaks off. Without `bolBreaks`, the game can run it all with `rest()` and `play()`.
 
 **One of your own:** copy a file in `ambiences/`. Each layer is an instrument (`resPatch`) or a WAV (`resWav`), the notes it holds, how far
 it is stretched, how high it reaches and its loop's length. Then put it in a style's `Ambience`, or hand it to `play_ambience`.

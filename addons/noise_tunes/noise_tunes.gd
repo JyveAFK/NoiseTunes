@@ -67,9 +67,14 @@ const INT_MAKE_AHEAD: int = 6
 @export_range(0, 64, 4) var intAreaBars: int = 0
 @export_range(-60.0, 6.0) var fltVolumeDb: float = 0.0
 
-@export_group("Ambience")
+## The tune and the ambience, each on or off by itself. A tune that is switched off waits where it was, and goes on from there.
+@export var bolTune: bool = true
 @export var bolAmbience: bool = true
-## How much quieter than the tune it is, and how much of that it gets back while the tune rests, dB.
+## How long either takes to come and go when it is switched, seconds.
+@export_range(0.0, 10.0) var fltSwitchFade: float = 1.0
+
+@export_group("Ambience")
+## How much quieter than the tune it is, and how much of that it gets back while the tune rests or is off, dB.
 @export_range(-60.0, 0.0) var fltAmbienceDb: float = -16.0
 @export_range(0.0, 30.0) var fltAmbienceLiftDb: float = 6.0
 ## For where neither the area nor the song's style has one. Null: only the tune.
@@ -129,6 +134,11 @@ var fltDawnNow: float = 0.0
 var nodAmbience: NtAmbiencePlayer
 ## One the game has asked for, whatever the area.
 var resOwnAmbience: NtAmbience
+## How far the tune's switch has faded it in, and whether it is to go on from where it was.
+var fltTuneShare: float = 1.0
+var bolResume: bool = false
+## The ambience was switched off, and is not fully back yet.
+var bolSwitched: bool = false
 ## Not stopped: there is to be something to hear.
 var bolOn: bool = false
 ## The tune is having a break: seconds of it left, and whether it is one of those at a screen.
@@ -316,15 +326,29 @@ func _process(fltDelta: float) -> void:
 		_silence()
 		if bolWaiting:
 			_begin()
+	_switch_tune(fltDelta)
 	fltRainNow = move_toward(fltRainNow, fltRain, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltRain
 	fltDawnNow = move_toward(fltDawnNow, fltDawn, fltDelta * FLT_MOOD_SPEED) if bolPlaying else fltDawn
 	_work()
-	if bolStarting and not bolResting and _is_ready(objSong, 0):
+	if bolStarting and not bolResting and bolTune and _is_ready(objSong, intEntry):
 		_start_players()
 	if bolPlaying:
 		_feed()
 	_mix_parts(fltDelta)
 	_run_ambience()
+
+
+func _switch_tune(fltDelta: float) -> void:
+	if bolPlaying:
+		fltTuneShare = move_toward(fltTuneShare, 1.0 if bolTune else 0.0, fltDelta / maxf(fltSwitchFade, 0.01))
+	elif not bolTune:
+		fltTuneShare = 0.0
+	if bolTune or not bolPlaying or fltTuneShare > 0.0:
+		return
+	_silence()
+	if fltFadeTo > 0.0:
+		bolStarting = true
+		bolResume = true
 
 
 func _is_at_screen() -> bool:
@@ -363,8 +387,9 @@ func _run_ambience() -> void:
 	# During a break it keeps its key until the next song is about to start.
 	if objSong != null and (not bolResting or fltRestLeft <= fltAmbienceFade or not nodAmbience.is_heard()):
 		nodAmbience.intKey = objSong.intRoot
-	nodAmbience.fltDb = fltVolumeDb + fltAmbienceDb + (fltAmbienceLiftDb if bolResting else 0.0)
-	nodAmbience.fltFadeSeconds = fltAmbienceFade
+	nodAmbience.fltDb = fltVolumeDb + fltAmbienceDb + (fltAmbienceLiftDb if bolResting or not bolTune else 0.0)
+	bolSwitched = not bolAmbience or (bolSwitched and not nodAmbience.is_full())
+	nodAmbience.fltFadeSeconds = fltSwitchFade if bolSwitched else fltAmbienceFade
 	nodAmbience.fltMuffled = fltMuffled
 	nodAmbience.intKeep = intAmbienceKeep
 	nodAmbience.fltFrameMs = fltFrameMs
@@ -375,6 +400,7 @@ func _run_ambience() -> void:
 func _begin() -> void:
 	bolWaiting = false
 	bolStarting = true
+	bolResume = false
 	intSongSeed = intWaitingSeed
 	objSong = NtComposer.compose(resWaitingStyle, intSongSeed, fltRain, fltDawn)
 	objNextSong = null
@@ -409,7 +435,9 @@ func _start_players() -> void:
 		arrBacks.append(nodPlayer.get_stream_playback() as AudioStreamGeneratorPlayback)
 	_feed()
 	AudioServer.unlock()
-	_announce()
+	if not bolResume:
+		_announce()
+	bolResume = false
 
 
 func _announce() -> void:
@@ -455,6 +483,9 @@ func _work() -> void:
 		objThread = null
 		_job_done()
 	if objJob == null:
+		# Nothing to make for a tune that is off.
+		if not bolTune and not bolPlaying:
+			return
 		if bolTidy:
 			_drop_samples()
 		objJob = _next_job()
@@ -465,7 +496,7 @@ func _work() -> void:
 		objThread.start(_run_job.bind(objJob), Thread.PRIORITY_LOW)
 		return
 	# While the first bars are awaited there is no music to break up, so take longer.
-	var intUntil: int = Time.get_ticks_usec() + int(fltFrameMs * (3000.0 if bolStarting and not bolResting else 1000.0))
+	var intUntil: int = Time.get_ticks_usec() + int(fltFrameMs * (3000.0 if bolStarting and not bolResting and bolTune else 1000.0))
 	while Time.get_ticks_usec() < intUntil:
 		if objJob.step():
 			_job_done()
@@ -587,7 +618,7 @@ func _part_db(intPart: int) -> float:
 func _mix_parts(fltDelta: float) -> void:
 	for intPart: int in NtSong.INT_PARTS:
 		arrPlayers[intPart].volume_db = move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_RAIN_TRIM_DB * fltRainNow + maxf(linear_to_db(fltFade), FLT_SILENT_DB))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_RAIN_TRIM_DB * fltRainNow + maxf(linear_to_db(fltFade * fltTuneShare), FLT_SILENT_DB))
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001 or fltRainNow > 0.001)
 	fxLow.cutoff_hz = FLT_OPEN_HZ * pow(400.0 / FLT_OPEN_HZ, fltMuffled) * pow(FLT_RAIN_HZ / FLT_OPEN_HZ, fltRainNow * (1.0 - fltMuffled))
 	if fxReverb != null and objSong != null:
