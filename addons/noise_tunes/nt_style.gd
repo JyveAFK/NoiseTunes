@@ -95,6 +95,10 @@ enum Slot { BASS, PAD, ARP, LEAD, BELL, KICK, SNARE, HAT, OPEN_HAT, CLAP, TOM, C
 @export var strDawnVerseChords: PackedStringArray = PackedStringArray()
 @export var strDawnChorusChords: PackedStringArray = PackedStringArray()
 
+@export_group("Ambience")
+## What is heard very quietly under the tunes, and alone when they rest. Null: only the tunes.
+@export var resAmbience: NtAmbience
+
 @export_group("Mix")
 @export var fltDrumsDb: float = 0.0
 @export var fltBassDb: float = 0.0

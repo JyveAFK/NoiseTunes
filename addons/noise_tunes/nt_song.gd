@@ -8,6 +8,8 @@ const STR_PARTS: Array[String] = ["Drums", "Bass", "Pad", "Arp", "Lead"]
 
 var strTitle: String = ""
 var strKey: String = ""
+## The key, as a note in the bass's octave.
+var intRoot: int = 38
 var intSeed: int = 0
 var resStyle: NtStyle
 var fltBpm: float = 100.0
