@@ -39,13 +39,17 @@ func _ready() -> void:
 	for resOne: NtAmbience in arrAmbiences:
 		nodAmbiences.add_item(resOne.strName)
 	nodAmbiences.item_selected.connect(_pick_ambience)
+	$Column/Under/TuneOn.toggled.connect(_switch.bind("bolTune"))
+	$Column/Under/AmbienceOn.toggled.connect(_switch.bind("bolAmbience"))
 	$Column/Under/AmbienceDb.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltAmbienceDb = fltValue)
 	$Column/Under/AtScreen.toggled.connect(func(bolOn: bool) -> void: nodTunes.bolAtScreen = bolOn)
 	$Column/Under/Rest.pressed.connect(nodTunes.rest.bind(20.0))
 
 
 func _process(_fltDelta: float) -> void:
-	if nodTunes.bolResting and not nodTunes.bolPlaying:
+	if nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
+		nodTitle.text = _ambience_title()
+	elif nodTunes.bolResting and not nodTunes.bolPlaying:
 		nodTitle.text = "The tune is having a break: %d seconds left" % ceili(nodTunes.fltRestLeft)
 	elif nodTunes.bolStarting:
 		nodTitle.text = "Making the first bars..."
@@ -75,3 +79,24 @@ func _enter(intIndex: int) -> void:
 ## The first is the area's own.
 func _pick_ambience(intIndex: int) -> void:
 	nodTunes.play_ambience(arrAmbiences[intIndex - 1] if intIndex > 0 else null)
+	if not nodTunes.bolTune:
+		_wake()
+
+
+func _switch(bolTo: bool, strWhat: String) -> void:
+	nodTunes.set(strWhat, bolTo)
+	_wake()
+
+
+## Starts playing, if nothing has been yet or it was stopped.
+func _wake() -> void:
+	if not nodTunes.bolOn and (nodTunes.bolTune or nodTunes.bolAmbience):
+		_play()
+
+
+func _ambience_title() -> String:
+	if not nodTunes.bolAmbience:
+		return "The tune and the ambience are both off"
+	if nodTunes.ambience() == null:
+		return "The tune is off, and there is no ambience here: pick one below"
+	return "The tune is off   |   %s ambience%s" % [nodTunes.ambience().strName, "" if nodTunes.nodAmbience.is_heard() else ", being made..."]

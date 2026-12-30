@@ -76,6 +76,11 @@ func is_heard() -> bool:
 	return resWanted != null and not arrHeard.is_empty() and arrHeard.back().resAmbience == resWanted
 
 
+## Whether it has finished fading in.
+func is_full() -> bool:
+	return is_heard() and arrHeard.back().fltShare >= 1.0
+
+
 func _process(fltDelta: float) -> void:
 	_work()
 	_choose()
