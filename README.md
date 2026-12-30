@@ -52,23 +52,23 @@ card. Sound goes to a "Tunes" bus inside the game's "Music" bus if it has one.
 `fltIntensity` brings the parts in one by one: pad, arp, bass, drums, lead. They always play in step, so it can
 follow the game from moment to moment.
 
-### Areas, weather and time
+### Areas and moods
 
 ```gdscript
 nodTunes.enter_area(load("res://addons/noise_tunes/styles/factions/undead.tres"))   # the player crossed over
 nodTunes.intAreaBars = 0                                                            # the default: let the song finish
-nodTunes.fltRain = 0.7
-nodTunes.fltDawn = 0.2
+nodTunes.fltGloom = 0.7                                                             # rain, a cave, bad news
+nodTunes.fltCalm = 0.2                                                              # sunrise, a safe house
 nodTunes.fltTension = 1.0                                                           # spotted: only the bass and hum are left
 ```
 
 - **Areas:** the song that is playing finishes, and the next is for the area the player is in by then. Set `intAreaBars` to 4 or
   more to change after at most that many bars, always at the end of a four-bar pattern. `enter_area(null)` is an area with no
   music of its own.
-- **Rain:** fewer and quieter drums, more pad and reverb, a softer, darker and slightly slower sound.
-- **Dawn:** the drums and bass thin out, and the same tunes get brighter chords.
+- **Gloom:** fewer and quieter drums, more pad and reverb, a softer, darker and slightly slower sound.
+- **Calm:** the drums and bass thin out, and the same tunes get brighter chords.
 
-The mix follows rain and dawn as they change, over some seconds. Tempo, chords and other drums change with the next song. The
+The mix follows gloom and calm as they change, over some seconds. Tempo, chords and other drums change with the next song. The
 motif, scale and instruments never change with them. Set all of these as often as you like, every frame included.
 
 ### Ambience and breaks
