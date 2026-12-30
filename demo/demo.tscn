@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://demo/tracker_view.gd" id="2"]
 [ext_resource type="Script" path="res://addons/noise_tunes/noise_tunes.gd" id="3"]
 [ext_resource type="Script" path="res://demo/song_strip.gd" id="4"]
+[ext_resource type="Script" path="res://demo/player_button.gd" id="5"]
 
 [node name="Demo" type="Control"]
 layout_mode = 3
@@ -68,12 +69,38 @@ layout_mode = 2
 max_value = 64.0
 step = 4.0
 
-[node name="Title" type="Label" parent="Column"]
+[node name="Player" type="HBoxContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Rewind" type="Button" parent="Column/Player"]
+custom_minimum_size = Vector2(44, 32)
+layout_mode = 2
+tooltip_text = "Back to the four bars before"
+script = ExtResource("5")
+intIcon = 0
+
+[node name="Pause" type="Button" parent="Column/Player"]
+custom_minimum_size = Vector2(44, 32)
+layout_mode = 2
+tooltip_text = "Play or pause (space)"
+script = ExtResource("5")
+intIcon = 1
+
+[node name="Forward" type="Button" parent="Column/Player"]
+custom_minimum_size = Vector2(44, 32)
+layout_mode = 2
+tooltip_text = "On to the next four bars"
+script = ExtResource("5")
+intIcon = 3
+
+[node name="Title" type="Label" parent="Column/Player"]
 layout_mode = 2
 
 [node name="Strip" type="Control" parent="Column"]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
+focus_mode = 1
 mouse_default_cursor_shape = 2
 script = ExtResource("4")
 

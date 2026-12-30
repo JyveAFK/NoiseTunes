@@ -1,5 +1,5 @@
 extends Control
-## Try the music out: pick a style and a song number, turn how much is going on up and down, change its mood, and walk
+## Try the music out: pick a style and a song number, pause with the space bar, turn how much is going on up and down, change its mood, and walk
 ## into another faction's area. Click a block of the song to jump there. The two rows under the tracker set the key and the tempo, save
 ## them as a new style, and put WAVs in the place of the style's instruments. The bottom row is the ambience under the tune, and the
 ## tune's breaks.
@@ -14,7 +14,8 @@ const STR_RATES: Array[String] = ["Rate: as the file says", "Rate: 8287 (Amiga)"
 @onready var nodView: TrackerView = $Column/Tracker
 @onready var nodStyles: OptionButton = $Column/Top/Style
 @onready var nodSeed: SpinBox = $Column/Top/Seed
-@onready var nodTitle: Label = $Column/Title
+@onready var nodTitle: Label = $Column/Player/Title
+@onready var nodPause: PlayerButton = $Column/Player/Pause
 @onready var nodArea: OptionButton = $Column/Top/Area
 @onready var nodAmbiences: OptionButton = $Column/Under/Ambience
 @onready var nodAreaBars: SpinBox = $Column/Top/AreaBars
@@ -64,6 +65,9 @@ func _ready() -> void:
 	$Column/Under/AmbienceDb.value_changed.connect(func(fltValue: float) -> void: nodTunes.fltAmbienceDb = fltValue)
 	$Column/Under/AtScreen.toggled.connect(func(bolOn: bool) -> void: nodTunes.bolAtScreen = bolOn)
 	$Column/Under/Rest.pressed.connect(nodTunes.rest.bind(20.0))
+	nodPause.pressed.connect(_pause)
+	$Column/Player/Rewind.pressed.connect(nodTunes.skip.bind(-1))
+	$Column/Player/Forward.pressed.connect(nodTunes.skip.bind(1))
 	nodTunes.song_started.connect(_show_song)
 	_ready_shape()
 	_ready_wavs()
@@ -97,21 +101,42 @@ func _ready_wavs() -> void:
 	_show_wavs()
 
 
+## The space bar, before it can press whichever button was clicked last. In the name box it is a space.
+func _input(objEvent: InputEvent) -> void:
+	var objKey: InputEventKey = objEvent as InputEventKey
+	if objKey == null or objKey.keycode != KEY_SPACE or nodNewName.has_focus():
+		return
+	if objKey.pressed and not objKey.echo:
+		_pause()
+	get_viewport().set_input_as_handled()
+
+
 func _process(_fltDelta: float) -> void:
+	nodPause.intIcon = PlayerButton.Icon.PAUSE if nodTunes.bolOn and not nodTunes.bolPaused else PlayerButton.Icon.PLAY
 	if nodAutoBpm.button_pressed and nodTunes.objSong != null:
 		nodBpm.set_value_no_signal(nodTunes.objSong.fltBpm)
 	if nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
 		nodTitle.text = _ambience_title()
 	elif nodTunes.bolResting and not nodTunes.bolPlaying:
 		nodTitle.text = "The tune is having a break: %d seconds left" % ceili(nodTunes.fltRestLeft)
-	elif nodTunes.bolStarting:
-		nodTitle.text = "Making the first bars..."
-	elif nodTunes.bolPlaying:
+	elif nodTunes.bolStarting and not nodTunes.bolPaused:
+		nodTitle.text = "Making the sound..."
+	elif nodTunes.bolPlaying or nodTunes.bolStarting:
 		var objSong: NtSong = nodTunes.objSong
 		nodTitle.text = "%s   |   %s, song %d   |   %s, %d bpm   |   %s, %d of %d" % [objSong.strTitle, objSong.resStyle.strName, objSong.intSeed,
 			objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
+		if nodTunes.bolPaused:
+			nodTitle.text = "Paused   |   " + nodTitle.text
 	else:
 		nodTitle.text = "Pick a style and press Play"
+
+
+## Pauses, goes on from there, or starts a song if there is none.
+func _pause() -> void:
+	if nodTunes.bolOn:
+		nodTunes.bolPaused = not nodTunes.bolPaused
+	else:
+		_play()
 
 
 func _play() -> void:
@@ -151,6 +176,7 @@ func _save() -> void:
 	arrChoices.append(resNew)
 	nodStyles.add_item(resNew.strName)
 	nodNewName.clear()
+	nodNewName.release_focus()
 	nodSaved.text = "Saved as %s, now in the style menu" % resNew.resource_path.get_file()
 
 

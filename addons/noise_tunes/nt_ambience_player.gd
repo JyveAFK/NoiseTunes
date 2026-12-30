@@ -30,6 +30,7 @@ var arrQueue: Array[NtAmbience] = []
 var objJob: NtAmbienceJob
 var objThread: Thread
 var bolQuit: bool = false
+var bolHeld: bool = false
 var arrHeard: Array[Heard] = []
 var fltDbNow: float = -60.0
 var fxLow: AudioEffectLowPassFilter
@@ -81,8 +82,26 @@ func is_full() -> bool:
 	return is_heard() and arrHeard.back().fltShare >= 1.0
 
 
+## Holds what is playing where it is, or lets it go on.
+func hold(bolTo: bool) -> void:
+	bolHeld = bolTo
+	for objOne: Heard in arrHeard:
+		for nodPlayer: AudioStreamPlayer in objOne.arrPlayers:
+			nodPlayer.stream_paused = bolTo
+
+
+## Stops at once, without a fade.
+func silence() -> void:
+	for objOne: Heard in arrHeard:
+		for nodPlayer: AudioStreamPlayer in objOne.arrPlayers:
+			nodPlayer.queue_free()
+	arrHeard.clear()
+
+
 func _process(fltDelta: float) -> void:
 	_work()
+	if bolHeld:
+		return
 	_choose()
 	_mix(fltDelta)
 

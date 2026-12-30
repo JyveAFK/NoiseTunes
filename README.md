@@ -9,6 +9,8 @@ always give the same song. Song number 0 picks one for you and shows its number.
 
 In the demo you can also:
 
+- **Pause:** the space bar or the button in the middle, and again to go on from the same spot. The buttons beside it go to the previous
+  or the next four bars at once, with a short silence if those still have to be made.
 - **Jump around:** the blocks above the tracker are the song, four bars each. Click one, and the song goes there when the bars that are
   playing end.
 - **Set the key and the BPM:** both are Auto until you change them. The song that is playing follows from the next four bars on.
@@ -88,6 +90,8 @@ nodTunes.intKey = 9                                                             
 nodTunes.fltBpm = 100.0                                                             # exactly, in any mood; 0: the style's choice
 nodTunes.rewrite()                                                                  # the song that is playing follows too, or its style's new WAVs
 nodTunes.jump_to(6)                                                                 # an entry of objSong.arrOrder, at the end of these four bars
+nodTunes.jump_to(6, true)                                                           # at once, silent until it is made; skip(1), skip(-1): next, previous
+nodTunes.bolPaused = true                                                           # holds it all, the ambience too; false: on from the same spot
 nodTunes.save_style(load("res://addons/noise_tunes/styles/darkwave.tres"), "Dark A") # a new file; only when run from Godot
 ```
 
@@ -175,8 +179,8 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 | `nt_ambience_job.gd`, `nt_stretch.gd` | Make an ambience's loops: the notes, then the stretch, by [JyveStretch](https://github.com/JyveAFK/JyveStretch)'s method |
 | `nt_style.gd`, `nt_patch.gd`, `nt_drum_patch.gd` | The values of a style, a synth sound and a drum |
 
-The demo is in `demo/`: `demo.gd` runs the controls, `song_strip.gd` (`SongStrip`) draws the song's blocks and `tracker_view.gd`
-(`TrackerView`) the tracker.
+The demo is in `demo/`: `demo.gd` runs the controls, `song_strip.gd` (`SongStrip`) draws the song's blocks, `tracker_view.gd`
+(`TrackerView`) the tracker and `player_button.gd` (`PlayerButton`) the player's icons.
 
 Each pattern is made once and played as often as the song asks for it; jumping back to one that was let go of makes it again. It is made on a thread; in a web build without
 threads it is made in slices of `fltFrameMs` a frame. If the next four bars are ever not ready, the last four repeat.

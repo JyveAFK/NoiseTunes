@@ -37,7 +37,8 @@ func _gui_input(objEvent: InputEvent) -> void:
 		return
 	var intBlock: int = _block_at(objClick.position)
 	if intBlock >= 0:
-		nodTunes.jump_to(intBlock)
+		# In a pause those bars never end.
+		nodTunes.jump_to(intBlock, nodTunes.bolPaused)
 
 
 func _is_shown() -> bool:

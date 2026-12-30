@@ -78,6 +78,9 @@ const INT_MAKE_AHEAD: int = 6
 ## How long either takes to come and go when it is switched, seconds.
 @export_range(0.0, 10.0) var fltSwitchFade: float = 1.0
 
+## Holds everything where it is, the ambience and the breaks too, until it is false again. play() and stop() end it.
+@export var bolPaused: bool = false
+
 @export_group("Ambience")
 ## How much quieter than the tune it is, and how much of that it gets back while the tune rests or is off, dB.
 @export_range(-60.0, 0.0) var fltAmbienceDb: float = -16.0
@@ -125,6 +128,8 @@ var dicSamples: Dictionary[Resource, Dictionary] = {}
 var objJob: NtRenderJob
 var objThread: Thread
 var bolQuit: bool = false
+## Whether the players are held now, as bolPaused asks.
+var bolHeld: bool = false
 ## A song has ended, and its instruments may no longer be needed.
 var bolTidy: bool = false
 var fltFade: float = 1.0
@@ -233,6 +238,7 @@ static func _styles_in(strFolder: String) -> Array[NtStyle]:
 ## Starts a song, fading out what is playing. The same style and seed always give the same song. With no
 ## style it picks one (the area's, in an area), and with no seed (0) too.
 func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -> void:
+	_end_pause()
 	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
 	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
 	bolWaiting = true
@@ -256,13 +262,31 @@ func enter_area(resStyle: NtStyle) -> void:
 
 
 ## Goes on from another place in the song (an entry of objSong.arrOrder) at the end of the four bars that are playing, or of a later
-## four if its sound is not made by then.
-func jump_to(intTo: int) -> void:
+## four if its sound is not made by then. With bolNow it goes there at once, and is silent until the sound is made.
+func jump_to(intTo: int, bolNow: bool = false) -> void:
 	if not _is_song_on() or intTo < 0 or intTo >= _coming_song().arrOrder.size():
 		return
 	intJump = intTo
+	if bolPlaying and bolNow:
+		_silence()
+		_start_again()
 	if not bolPlaying:
 		_take_cue()
+
+
+## Goes this many entries on or back (below 0) at once. Before the start is the start, and past the end is the next song.
+func skip(intBy: int) -> void:
+	if not _is_song_on():
+		return
+	if intEntry + intBy < _coming_song().arrOrder.size():
+		jump_to(maxi(intEntry + intBy, 0), true)
+		return
+	if objNextSong == null:
+		_write_next()
+	_silence()
+	_change_song()
+	intAt = 0
+	_start_again()
 
 
 ## Has the song that is playing follow a change of intKey, fltBpm or its style (such as a new WAV), from the next four bars on. It
@@ -342,6 +366,9 @@ func ambience() -> NtAmbience:
 
 ## Fades out, the ambience too, and stays silent until the next play().
 func stop(fltFadeOut: float = 1.5) -> void:
+	if bolPaused:
+		nodAmbience.silence()
+	_end_pause()
 	bolOn = false
 	bolResting = false
 	bolWaiting = false
@@ -385,6 +412,12 @@ func _fade_to(fltTo: float, fltSeconds: float) -> void:
 
 
 func _process(fltDelta: float) -> void:
+	if bolHeld != bolPaused:
+		_hold(bolPaused)
+	if bolHeld:
+		# Whatever comes next is still made.
+		_work()
+		return
 	_take_breaks(fltDelta)
 	fltFade = move_toward(fltFade, fltFadeTo, fltDelta / fltFadeSeconds) if bolPlaying else fltFadeTo
 	if fltFadeTo <= 0.0 and fltFade <= 0.0:
@@ -414,8 +447,30 @@ func _switch_tune(fltDelta: float) -> void:
 	if _is_cued():
 		_take_cue()
 	if fltFadeTo > 0.0:
-		bolStarting = true
-		bolResume = true
+		_start_again()
+
+
+## All in the same instant, so that the parts stay in step.
+func _hold(bolTo: bool) -> void:
+	bolHeld = bolTo
+	nodAmbience.hold(bolTo)
+	AudioServer.lock()
+	for nodPlayer: AudioStreamPlayer in arrPlayers:
+		nodPlayer.stream_paused = bolTo
+	AudioServer.unlock()
+
+
+## Ends a pause for something else: what was held is not heard again.
+func _end_pause() -> void:
+	if bolPaused:
+		bolPaused = false
+		_silence()
+
+
+## Has the song go on from where it now is, as soon as that is made.
+func _start_again() -> void:
+	bolStarting = true
+	bolResume = true
 
 
 func _is_at_screen() -> bool:
