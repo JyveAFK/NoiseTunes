@@ -43,7 +43,7 @@ extends Resource
 @export var resCrash: NtDrumPatch
 
 @export_group("Rhythms")
-## Kick | snare | hat | open hat | clap | tom. X is loud, x normal, o soft, a dot nothing.
+## Kick | snare | hat | open hat | clap | tom. X is loud, x normal, o soft, a dot nothing. For the tom, a digit is how high.
 @export var strVerseDrums: PackedStringArray = PackedStringArray()
 @export var strChorusDrums: PackedStringArray = PackedStringArray()
 ## r root, R root an octave up, 5 fifth, 3 third, 7 seventh, n a step towards the next chord, - held, a dot nothing.
@@ -59,6 +59,35 @@ extends Resource
 ## x a note, - held, a dot nothing. The last bar of each phrase uses an ending.
 @export var strLeadRhythms: PackedStringArray = PackedStringArray()
 @export var strLeadEndings: PackedStringArray = PackedStringArray()
+
+@export_group("Motif")
+## A tune that every song of this style comes back to, so you know it when you hear it: eight bars (or four, played
+## twice) for the chorus, in place of a made-up one. 0 is the home note, 1 the next step of the scale, up to 9; a is one step
+## below home, b two, up to g; - held, a dot nothing.
+@export var strMotif: PackedStringArray = PackedStringArray()
+## Moves the lead by this many octaves.
+@export_range(-2, 1) var intLeadOctave: int = 0
+
+@export_group("Oddities")
+## Share of the arp's notes that stutter or are cut short.
+@export_range(0.0, 1.0) var fltGlitch: float = 0.0
+## The lead slides between joined notes over this many ticks (six to a step), like a siren. 0 is only now and then, quickly.
+@export_range(0, 60) var intGlide: int = 0
+## The lead's second voice plays the tune itself, this many cents out of tune, and not a third below.
+@export var fltSourCents: float = 0.0
+## Held on the key's low note all through the bass part.
+@export var resHum: NtPatch
+
+@export_group("Mood")
+## In the rain: how much slower a song goes, how much quieter its drums are, and other drums that take over (empty: the
+## usual ones).
+@export_range(0.7, 1.0) var fltRainTempo: float = 0.93
+@export var fltRainDrumsDb: float = -7.0
+@export var strRainDrums: PackedStringArray = PackedStringArray()
+## Near dawn: how much quieter the drums are, and brighter chords for under the same tunes (empty: the usual ones).
+@export var fltDawnDrumsDb: float = -14.0
+@export var strDawnVerseChords: PackedStringArray = PackedStringArray()
+@export var strDawnChorusChords: PackedStringArray = PackedStringArray()
 
 @export_group("Mix")
 @export var fltDrumsDb: float = 0.0

@@ -24,6 +24,8 @@ enum Fx {
 var resPatch: Resource
 var fltPan: float = 0.0
 var fltGain: float = 1.0
+## Out of tune by this many semitones.
+var fltDetune: float = 0.0
 var pckNotes: PackedInt32Array = PackedInt32Array()
 var pckVolumes: PackedFloat32Array = PackedFloat32Array()
 var pckFx: PackedByteArray = PackedByteArray()

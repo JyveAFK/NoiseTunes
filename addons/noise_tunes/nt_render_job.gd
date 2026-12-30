@@ -186,7 +186,7 @@ func _mix(objChannel: NtChannel, objPlaying: Playing, intRow: int, intPart: int,
 	objPlaying.intAge += 1
 	var fltStep: float = objSample.fltStep
 	if objChannel.resPatch is NtPatch:
-		fltStep *= pow(2.0, (fltNote - objSample.fltRootNote) / 12.0)
+		fltStep *= pow(2.0, (fltNote + objChannel.fltDetune - objSample.fltRootNote) / 12.0)
 	elif not is_equal_approx(fltNote, 60.0):
 		fltStep *= pow(2.0, (fltNote - 60.0) / 12.0)
 	if objPlaying.bolReleased:

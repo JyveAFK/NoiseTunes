@@ -1,11 +1,15 @@
 class_name NtComposer
 extends RefCounted
-## Writes a song from an NtStyle and a seed: the same two always give the same song. Only the notes are made
+## Writes a song from an NtStyle and a seed, and the weather and time it starts in: the same ones always give the same song.
+## Rain and dawn change its tempo, drums and chords, and never its tunes. Only the notes are made
 ## here, which takes a few milliseconds; NtRenderJob turns them into sound.
 
 const INT_ROWS: int = NtPattern.INT_ROWS
 const INT_BAR: int = 16
 const INT_BARS: int = 4
+## Rain and dawn change what is written from this much of them.
+const FLT_MOOD: float = 0.4
+const STR_BELOW: String = "abcdefg"
 const STR_KEYS: Array[String] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 const STR_FIRST: Array[String] = ["Neon", "Chrome", "Midnight", "Rain", "Static", "Ghost", "Black", "Electric", "Hollow", "Velvet", "Cobalt",
 	"Violet", "Paper", "Mirror", "Acid", "Broken", "Silent", "Laser", "Obsidian", "Arcane", "Mercury", "Sodium"]
@@ -42,12 +46,13 @@ class Motif:
 	var intStart: int = 0
 
 
-static func compose(resNewStyle: NtStyle, intSeed: int) -> NtSong:
+## fltRain: 0 is dry, 1 a downpour. fltDawn: 0 is night, 1 sunrise.
+static func compose(resNewStyle: NtStyle, intSeed: int, fltRain: float = 0.0, fltDawn: float = 0.0) -> NtSong:
 	var objComposer: NtComposer = NtComposer.new()
-	return objComposer._compose(resNewStyle, intSeed)
+	return objComposer._compose(resNewStyle, intSeed, fltRain, fltDawn)
 
 
-func _compose(resNewStyle: NtStyle, intSeed: int) -> NtSong:
+func _compose(resNewStyle: NtStyle, intSeed: int, fltRain: float, fltDawn: float) -> NtSong:
 	resStyle = resNewStyle
 	objDice.seed = hash([intSeed, resStyle.strName])
 	objSong = NtSong.new()
@@ -72,8 +77,22 @@ func _compose(resNewStyle: NtStyle, intSeed: int) -> NtSong:
 	resLead = _pick_patch(resStyle.arrLead)
 	resBell = _pick_patch(resStyle.arrBell)
 	dicMotifs = {"V": _make_motif(false), "C": _make_motif(true), "B": _make_motif(false)}
+	_set_mood(fltRain, fltDawn)
 	_arrange()
 	return objSong
+
+
+## Last, once the rest is picked, so that a song is the same one in any mood.
+func _set_mood(fltRain: float, fltDawn: float) -> void:
+	objSong.fltBpm = roundf(objSong.fltBpm * lerpf(1.0, resStyle.fltRainTempo, clampf(fltRain, 0.0, 1.0)))
+	if fltRain >= FLT_MOOD and not resStyle.strRainDrums.is_empty():
+		var strGroove: String = _pick(resStyle.strRainDrums)
+		dicDrums = {"V": strGroove, "C": strGroove, "B": strGroove}
+	if fltDawn >= FLT_MOOD:
+		if not resStyle.strDawnVerseChords.is_empty():
+			dicChords["V"] = _chords(resStyle.strDawnVerseChords)
+		if not resStyle.strDawnChorusChords.is_empty():
+			dicChords["C"] = _chords(resStyle.strDawnChorusChords)
 
 
 ## Follows the style's form, making each pattern the first time it is needed.
@@ -173,6 +192,9 @@ func _drums(strKind: String, bolFirst: bool, bolLast: bool) -> NtPattern:
 					if pckFill[1][intStep] != ".":
 						strStep = "x"
 						intNote = 58 + int(pckFill[1][intStep]) * 2
+			if intDrum == 5 and strStep.is_valid_int():
+				intNote = 58 + int(strStep) * 2
+				strStep = "x"
 			var fltLoud: float = {"X": 1.0, "x": 0.8, "o": 0.45}.get(strStep, 0.0)
 			if fltLoud <= 0.0:
 				continue
@@ -233,6 +255,10 @@ func _bass(strKind: String, strKick: String) -> NtPattern:
 					intSteps += 1 if intSteps < intBase else -1
 		objChannel.put(intRow, intRoot + _semitones(intSteps, intChord), 1.0 if intStep % 4 == 0 else 0.84)
 	objPattern.arrChannels.append(objChannel)
+	if resStyle.resHum != null:
+		var objHum: NtChannel = NtChannel.new(resStyle.resHum, INT_ROWS, 0.0, resStyle.resHum.fltGain)
+		objHum.put(0, intRoot)
+		objPattern.arrChannels.append(objHum)
 	_pump(objPattern, strKick, 0.6)
 	return objPattern
 
@@ -281,6 +307,11 @@ func _arp(strKind: String, strKick: String) -> NtPattern:
 		var intAt: int = int(strStep)
 		var intOctave: int = floori(float(intAt) / float(pckNotes.size()))
 		objChannel.put(intRow, pckNotes[intAt % pckNotes.size()] + intOctave * 12, 0.95 if intRow % 4 == 0 else 0.7)
+		if resStyle.fltGlitch > 0.0 and objDice.randf() < resStyle.fltGlitch:
+			if objDice.randf() < 0.6:
+				objChannel.put_fx(intRow, NtChannel.Fx.RETRIGGER, objDice.randi_range(1, 3))
+			else:
+				objChannel.put_fx(intRow, NtChannel.Fx.CUT, objDice.randi_range(1, 2))
 	objPattern.arrChannels.append(objChannel)
 	objPattern.arrChannels.append(_echo(objChannel, 3, 0.4, 0.55))
 	_pump(objPattern, strKick, 0.7)
@@ -349,6 +380,10 @@ func _lead(strKind: String, bolClosed: bool, bolSecond: bool) -> NtPattern:
 	var objMotif: Motif = dicMotifs[strKind]
 	# The key two octaves up from the bass, or three where that is too low to sing out.
 	var intBase: int = intRoot + (24 if intRoot >= 36 else 36)
+	intBase += resStyle.intLeadOctave * 12
+	if strKind == "C" and not resStyle.strMotif.is_empty():
+		_write_motif(objChannel, objUnder, intBase, bolClosed)
+		return _lead_pattern(objPattern, objChannel, objUnder, bolSecond)
 	var intLast: int = objMotif.intStart
 	for intBar: int in INT_BARS:
 		var strLine: String = objMotif.arrRhythms[intBar]
@@ -389,15 +424,51 @@ func _lead(strKind: String, bolClosed: bool, bolSecond: bool) -> NtPattern:
 						intAt -= 1
 			objChannel.put(intRow, intBase + _semitones(intAt, intChord), 1.0 if intStep % 4 == 0 else 0.85)
 			objUnder.put(intRow, intBase + _semitones(_to_chord(intAt - 2, intChord), intChord), 0.9)
-			if intStep > 0 and strLine[intStep - 1] != "." and absi(intAt - intLast) == 1 and resPatch.bolLoop and objDice.randf() < 0.35:
+			if resStyle.intGlide > 0 and intStep > 0 and strLine[intStep - 1] != ".":
+				objChannel.put_fx(intRow, NtChannel.Fx.SLIDE_TO, resStyle.intGlide)
+			elif intStep > 0 and strLine[intStep - 1] != "." and absi(intAt - intLast) == 1 and resPatch.bolLoop and objDice.randf() < 0.35:
 				objChannel.put_fx(intRow, NtChannel.Fx.SLIDE_TO, 4)
 			intLast = intAt
+	return _lead_pattern(objPattern, objChannel, objUnder, bolSecond)
+
+
+func _lead_pattern(objPattern: NtPattern, objChannel: NtChannel, objUnder: NtChannel, bolSecond: bool) -> NtPattern:
 	objPattern.arrChannels.append(objChannel)
+	if bolSecond and resStyle.fltSourCents != 0.0:
+		objUnder.pckNotes = objChannel.pckNotes.duplicate()
+		objUnder.pckVolumes = objChannel.pckVolumes.duplicate()
+		objUnder.fltGain = objChannel.fltGain * 0.8
+		objUnder.fltDetune = resStyle.fltSourCents * 0.01
 	if bolSecond:
 		objPattern.arrChannels.append(objUnder)
 	objPattern.arrChannels.append(_echo(objChannel, 3, 0.32, -0.6))
 	objPattern.arrChannels.append(_echo(objChannel, 6, 0.16, 0.6))
 	return objPattern
+
+
+## The style's own tune, note for note; only the voice under it goes with the chords.
+func _write_motif(objChannel: NtChannel, objUnder: NtChannel, intBase: int, bolClosed: bool) -> void:
+	var intFirst: int = INT_BARS if bolClosed and resStyle.strMotif.size() >= INT_BARS * 2 else 0
+	for intBar: int in INT_BARS:
+		var strLine: String = resStyle.strMotif[(intFirst + intBar) % resStyle.strMotif.size()]
+		var intChord: int = dicChords["C"][intBar]
+		var intHeld: int = 0
+		for intStep: int in INT_BAR:
+			var intRow: int = intBar * INT_BAR + intStep
+			var strStep: String = strLine[intStep]
+			if strStep == ".":
+				objChannel.put(intRow, NtChannel.INT_OFF)
+				objUnder.put(intRow, NtChannel.INT_OFF)
+				continue
+			if strStep == "-":
+				intHeld += 1
+				if intHeld >= 3 and (objChannel.resPatch as NtPatch).bolLoop:
+					objChannel.put_fx(intRow, NtChannel.Fx.VIBRATO, 0x74)
+				continue
+			intHeld = 0
+			var intAt: int = int(strStep) if strStep.is_valid_int() else -1 - STR_BELOW.find(strStep)
+			objChannel.put(intRow, intBase + _semitones(intAt, intChord), 1.0 if intStep % 4 == 0 else 0.85)
+			objUnder.put(intRow, intBase + _semitones(_to_chord(intAt - 2, intChord), intChord), 0.9)
 
 
 # ---------------------------------------------------------------- small helpers
