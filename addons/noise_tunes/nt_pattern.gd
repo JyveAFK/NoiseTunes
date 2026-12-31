@@ -28,6 +28,29 @@ func copy() -> NtPattern:
 	return objOut
 
 
+## Alike for two patterns that sound the same.
+func mark() -> int:
+	var arrAll: Array = [fltPump, pckKicks]
+	for objChannel: NtChannel in arrChannels:
+		arrAll.append_array([objChannel.resPatch.get_instance_id(), objChannel.fltPan, objChannel.fltGain, objChannel.fltDetune, objChannel.pckNotes,
+			objChannel.pckVolumes, objChannel.pckFx, objChannel.pckValues])
+	return hash(arrAll)
+
+
+## Has the echoes follow a change of the channels they are of.
+func refresh_echoes() -> void:
+	for objChannel: NtChannel in arrChannels:
+		if objChannel.intEchoOf >= 0:
+			objChannel.echo(arrChannels[objChannel.intEchoOf], objChannel.intEchoRows)
+
+
+## Takes out all its notes and kicks. The channels stay.
+func clear() -> void:
+	pckKicks.clear()
+	for objChannel: NtChannel in arrChannels:
+		objChannel.clear()
+
+
 func is_empty() -> bool:
 	for objChannel: NtChannel in arrChannels:
 		if not objChannel.is_empty():

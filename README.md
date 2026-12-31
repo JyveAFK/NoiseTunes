@@ -18,6 +18,7 @@ In the demo you can also:
   What is on Auto stays as it was in the style. Song numbers keep their tunes. It only works when the demo is run from Godot.
 - **Save a song:** give it a name, and "Save song" keeps the song that is playing, note for note, in a file of its own. The menu beside it plays
   it again, round and round, until you play something else. It has its own key and BPM. This too only saves when the demo is run from Godot.
+- **Edit a song:** "Edit song" opens the song that is playing in a note editor, on a screen of its own. See below.
 - **Use your own WAVs:** the button "Sounds and ambience" opens a screen of its own. Pick a style and a type of sound, add WAVs to that
   type's list by loading or dropping them, pick the one to play, and press Generate: nothing changes before that. "Clear selection" goes back to
   the generated sound. The ambience can play several at once, each with its own stretch. Set the rate where a file has it wrong; a new
@@ -27,6 +28,24 @@ In the demo you can also:
 
 Songs do not all start alike: some build up over eight bars, some kick straight in, and the Undead creep up on you. Some
 have a middle 8, some do not.
+
+### The note editor
+
+It opens the song that is playing, made-up or saved, to be changed, or press "New empty song" to write one with the same instruments, key and tempo.
+For other instruments, first play a song of another style or number, or pick your WAVs for it.
+
+- **Notes:** type them as on a piano, Z to M for the lower octave and Q to U for the upper. 1 ends a note, Delete clears. You hear each as you type it, and the
+  song has it a moment later. Drag, or hold shift with the arrows, to select; click a channel's name for all of it.
+- **Copying notes:** Ctrl+C, Ctrl+X and Ctrl+V, in the same block or any other. The pitch buttons move what is selected up or down; in a selection with
+  other parts, the drums stay as they are.
+- **Blocks:** the row at the top is the song, four bars each. "Repeat" puts the same block in once more, so that a change to one is made in both. "Copy
+  as new" makes a copy to change by itself, and "Make its own" does that to a block that is there already. Drag blocks to move them.
+- **What plays the same:** made-up songs use the same bass, drums and so on in several blocks. A bar under a block, and the line at the bottom, tell where
+  else a change is made.
+- **Loop this block:** on, the chosen block goes round; off, the whole song plays.
+- **By themselves:** echoes follow the notes they are of, and the other parts duck under the kick where it now is. The effects of a made-up song are shown
+  and copied, but cannot be typed.
+- **Undo** goes back a hundred steps, also past opening another song. "Save song" saves over the song's own file if you keep its name.
 
 ## The styles
 
@@ -117,6 +136,8 @@ nodTunes.play_song(load("res://addons/noise_tunes/songs/barkeeper.tres"))       
 nodTunes.play()                                                                     # back to made-up songs, the area's if it has any
 nodTunes.play_song(load("res://addons/noise_tunes/songs/barkeeper.tres"), false)    # once, then made-up songs
 nodTunes.save_song(nodTunes.objSong, "Barkeeper")                                   # a new file in songs/; only when run from Godot
+nodTunes.update_song(objChanged)                                                    # the saved song that is playing goes on as this version of it
+nodTunes.bolLoopEntry = true                                                        # the four bars that are playing go round and round
 ```
 
 - **What is in the file:** the notes, order, key, tempo and instruments, some 50 to 120 KB. It does not need its song number any more, so it stays
@@ -211,7 +232,8 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 The demo is in `demo/`: `demo.gd` runs the controls, `song_strip.gd` (`SongStrip`) draws the song's blocks, `tracker_view.gd`
 (`TrackerView`) the tracker and `player_button.gd` (`PlayerButton`) the player's icons. `sound_editor.gd` (`SoundEditor`) is the screen for
 your own WAVs: `sound_list.gd` (`SoundList`) remembers their lists, `sound_file.gd` (`SoundFile`) is one of them, and `sound_choice.gd`
-(`SoundChoice`) is what is picked for a style.
+(`SoundChoice`) is what is picked for a style. `song_editor.gd` (`SongEditor`) is the note editor: `song_draft.gd` (`SongDraft`) is the song in it and all that
+can be done to it, `block_strip.gd` (`BlockStrip`) and `note_grid.gd` (`NoteGrid`) draw it, and `note_preview.gd` (`NotePreview`) plays a note as it is typed.
 
 Each pattern is made once and played as often as the song asks for it; jumping back to one that was let go of makes it again. It is made on a thread; in a web build without
 threads it is made in slices of `fltFrameMs` a frame. If the next four bars are ever not ready, the last four repeat.

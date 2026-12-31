@@ -28,6 +28,8 @@ const FLT_LEVEL_DB: float = -2.0
 ## The intensity at which each part (NtSong.Part) comes in, and is fully there.
 const VC2_PART_IN: Array[Vector2] = [Vector2(0.4, 0.55), Vector2(0.2, 0.35), Vector2(-1.0, 0.0), Vector2(0.05, 0.2), Vector2(0.6, 0.8)]
 const INT_BLOCK: int = 2048
+## The shortest fade from a song to a changed version of it, frames.
+const INT_SWAP: int = 256
 ## How fast the mix follows the gloom and the calm, a second: a gust of rain is not heard, a shower is.
 const FLT_MOOD_SPEED: float = 0.08
 ## By NtSong.Part: how much louder each is at full gloom and at full calm, dB. The drums are the style's own.
@@ -82,6 +84,9 @@ const INT_MAKE_AHEAD: int = 6
 ## Holds everything where it is, the ambience and the breaks too, until it is false again. play() and stop() end it.
 @export var bolPaused: bool = false
 
+## Keeps the four bars that are playing going round and round, until it is false again or the game jumps elsewhere.
+@export var bolLoopEntry: bool = false
+
 @export_group("Ambience")
 ## How much quieter than the tune it is, and how much of that it gets back while the tune rests or is off, dB.
 @export_range(-60.0, 0.0) var fltAmbienceDb: float = -16.0
@@ -120,6 +125,9 @@ var intSongSeed: int = 1
 var intAt: int = 0
 var bolPlaying: bool = false
 var bolStarting: bool = false
+## The entry before this one, which is still heard for a moment, and how many frames the players hold.
+var intEntryBefore: int = 0
+var intHolds: int = 0
 var arrPlayers: Array[AudioStreamPlayer] = []
 var arrBacks: Array[AudioStreamGeneratorPlayback] = []
 ## What rings on from the four bars before, per part.
@@ -141,6 +149,7 @@ var intWaitingSeed: int = 0
 var bolWaiting: bool = false
 ## The saved song that is waited for, in place of a style and a number.
 var objWaitingSong: NtSong
+var intWaitingEntry: int = 0
 ## The music of the area the player is in (null: any of arrStyles), and how many bars ago they crossed into it.
 var resArea: NtStyle
 var intBarsSince: int = 0
@@ -259,18 +268,52 @@ func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -
 
 ## Plays a saved song just as it was saved, in its own key and tempo, fading out what is playing: a tune for one person or place. It goes round, whatever area
 ## the player is in, until the next play() or stop(). Without bolRepeat, made-up songs follow it as usual.
-func play_song(objSaved: NtSong, bolRepeat: bool = true, fltFadeOut: float = 1.5) -> void:
+## It can start from another entry of its order.
+func play_song(objSaved: NtSong, bolRepeat: bool = true, fltFadeOut: float = 1.5, intFrom: int = 0) -> void:
 	if objSaved == null or objSaved.arrOrder.is_empty() or objSaved.resStyle == null:
 		push_warning("NoiseTunes: there is no song to play")
 		return
 	_end_pause()
 	# A copy, so that the sound made for it is let go of with it, and the game's own stays as it was.
-	objWaitingSong = objSaved.copy()
-	objWaitingSong.bolWritten = true
-	objWaitingSong.bolRepeat = bolRepeat
+	objWaitingSong = objSaved.to_play(bolRepeat)
+	intWaitingEntry = clampi(intFrom, 0, objSaved.arrOrder.size() - 1)
 	intWaitingSeed = objSaved.intSeed
 	resWaitingStyle = objSaved.resStyle
 	_wait_for_it(fltFadeOut)
+
+
+## Has the saved song that is playing go on as this changed version of it, where it is. What did not change is not made again. The rest is heard as
+## soon as it is made, in the middle of a bar too; another tempo waits for the end of the four bars.
+func update_song(objChanged: NtSong) -> void:
+	if objChanged.arrOrder.is_empty():
+		return
+	if bolWaiting and objWaitingSong != null:
+		objWaitingSong = objChanged.to_play(objWaitingSong.bolRepeat)
+		intWaitingEntry = mini(intWaitingEntry, objWaitingSong.arrOrder.size() - 1)
+		return
+	if not _is_song_on() or not objSong.bolWritten:
+		return
+	var objNew: NtSong = objChanged.to_play(objSong.bolRepeat)
+	objNew.reuse(objRewrite)
+	objNew.reuse(objSong)
+	if intJump >= 0:
+		intJump = maxi(_find_entry(_coming_song(), intJump, objNew), 0)
+	objNextSong = null
+	objRewrite = objNew
+	if not bolPlaying:
+		if intJump < 0:
+			intJump = maxi(_find_entry(objSong, intEntry, objNew), 0)
+		_take_cue()
+	else:
+		_check_rewrite()
+
+
+## Where an entry of a song is in another version of it. If it is gone, the one before.
+func _find_entry(objOf: NtSong, intOf: int, objIn: NtSong) -> int:
+	if objIn == objOf or intOf >= objOf.pckBlocks.size() or objIn.pckBlocks.is_empty():
+		return mini(intOf, objIn.arrOrder.size() - 1)
+	var intFound: int = objIn.pckBlocks.find(objOf.pckBlocks[intOf])
+	return intFound if intFound >= 0 else mini(intOf, objIn.arrOrder.size()) - 1
 
 
 ## Has what is waiting begin once this has faded out.
@@ -365,24 +408,31 @@ func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
 
 
 ## Writes a song to a new file in songs/ under this name: the notes, order, key, tempo and instruments, with the sound of any WAVs. The swing, reverb and
-## ambience stay those of its style's file. Null if the name is empty or taken, or the folder cannot be written to, as in an exported game.
-func save_song(objFrom: NtSong, strNewName: String) -> NtSong:
+## ambience stay those of its style's file. Null if the name is empty, or taken without bolReplace, or the folder cannot be written to, as in an
+## exported game.
+func save_song(objFrom: NtSong, strNewName: String, bolReplace: bool = false) -> NtSong:
 	var strFile: String = _file_name(strNewName)
-	if strFile == ".tres" or ResourceLoader.exists(STR_SONGS + strFile):
+	if strFile == ".tres" or (ResourceLoader.exists(STR_SONGS + strFile) and not bolReplace):
 		return null
 	var objNew: NtSong = objFrom.copy()
 	objNew.strTitle = strNewName.strip_edges()
 	DirAccess.make_dir_recursive_absolute(STR_SONGS)
 	if ResourceSaver.save(objNew, STR_SONGS + strFile) != OK:
 		return null
-	return load(STR_SONGS + strFile) as NtSong
+	return ResourceLoader.load(STR_SONGS + strFile, "", ResourceLoader.CACHE_MODE_REPLACE) as NtSong
+
+
+## Where save_song() puts a song of this name.
+static func song_path(strOf: String) -> String:
+	return STR_SONGS + _file_name(strOf)
 
 
 static func _file_name(strOf: String) -> String:
 	return strOf.strip_edges().to_snake_case().validate_filename().replace(".", "_") + ".tres"
 
 
-## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in, or the same one if it is a saved song that goes round. 0 waits for play().
+## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in, or the same one if it is a saved
+## song that goes round. 0 waits for play().
 func rest(fltSeconds: float = 0.0) -> void:
 	bolOn = true
 	bolResting = true
@@ -397,6 +447,7 @@ func rest(fltSeconds: float = 0.0) -> void:
 		intWaitingSeed = hash([intSongSeed, "next"]) % 999999 + 1
 		resWaitingStyle = _any_style(intWaitingSeed)
 		objWaitingSong = objSong if objSong != null and objSong.bolRepeat else null
+		intWaitingEntry = 0
 	_fade_to(0.0, fltBreakFadeOut)
 
 
@@ -438,6 +489,19 @@ func row() -> int:
 	if objSong == null:
 		return 0
 	return clampi(int(float(intAt) / float(objSong.row_frame(NtPattern.INT_ROWS, float(intRate))) * float(NtPattern.INT_ROWS)), 0, NtPattern.INT_ROWS - 1)
+
+
+## The entry (x) and row (y) that come out of the speakers now. row() is where the sound is handed over, up to fltBuffer ahead of it.
+func heard() -> Vector2i:
+	if objSong == null or arrBacks.is_empty():
+		return Vector2i(intEntry, row())
+	var intLength: int = objSong.row_frame(NtPattern.INT_ROWS, float(intRate))
+	var intFrame: int = intAt - (intHolds - arrBacks[0].get_frames_available())
+	var intOf: int = intEntry
+	if intFrame < 0:
+		intOf = mini(intEntryBefore, objSong.arrOrder.size() - 1)
+		intFrame = maxi(intFrame + intLength, 0)
+	return Vector2i(intOf, mini(floori(float(intFrame) / float(intLength) * float(NtPattern.INT_ROWS)), NtPattern.INT_ROWS - 1))
 
 
 ## Whether the song is to be cut short, as it belongs to an area the player has left.
@@ -582,10 +646,11 @@ func _begin() -> void:
 	bolResume = false
 	intSongSeed = intWaitingSeed
 	objSong = objWaitingSong if objWaitingSong != null else _compose(resWaitingStyle, intSongSeed)
+	intEntry = intWaitingEntry if objWaitingSong != null else 0
 	objWaitingSong = null
 	objNextSong = null
 	_drop_cue()
-	intEntry = 0
+	intEntryBefore = intEntry
 	intAt = 0
 	_fade_to(1.0, 0.05)
 
@@ -614,6 +679,7 @@ func _start_players() -> void:
 	for nodPlayer: AudioStreamPlayer in arrPlayers:
 		nodPlayer.play()
 		arrBacks.append(nodPlayer.get_stream_playback() as AudioStreamGeneratorPlayback)
+	intHolds = arrBacks[0].get_frames_available()
 	_feed()
 	AudioServer.unlock()
 	if not bolResume:
@@ -640,7 +706,8 @@ func _next_job() -> NtRenderJob:
 	if objSong == null:
 		return null
 	if _is_cued():
-		return _job_in(_coming_song(), _coming_entry(), INT_MAKE_AHEAD)
+		var objHere: NtRenderJob = _job_in(objRewrite, _find_entry(objSong, intEntry, objRewrite), 1) if _can_swap() else null
+		return objHere if objHere != null else _job_in(_coming_song(), _coming_entry(), INT_MAKE_AHEAD)
 	if objNextSong != null and _is_early() and not _is_ready(objNextSong, 0):
 		return _job_in(objNextSong, 0, 1)
 	var objFound: NtRenderJob = _job_in(objSong, intEntry, INT_MAKE_AHEAD)
@@ -719,6 +786,8 @@ func _feed() -> void:
 	var intRoom: int = arrBacks[0].get_frames_available()
 	for objBack: AudioStreamGeneratorPlayback in arrBacks:
 		intRoom = mini(intRoom, objBack.get_frames_available())
+	if _can_swap() and _is_ready(objRewrite, _find_entry(objSong, intEntry, objRewrite)):
+		intRoom -= _swap(intRoom)
 	while intRoom > 0:
 		var intLength: int = objSong.row_frame(NtPattern.INT_ROWS, float(intRate))
 		if intAt >= intLength:
@@ -729,6 +798,36 @@ func _feed() -> void:
 			arrBacks[intPart].push_buffer(_block(intPart, intCount))
 		intAt += intCount
 		intRoom -= intCount
+
+
+## Whether a changed song can take over in the middle of these four bars: they are still in it, at the same speed.
+func _can_swap() -> bool:
+	if objRewrite == null or not objRewrite.bolWritten or not bolPlaying or intJump >= 0 or intEntry >= objSong.pckBlocks.size():
+		return false
+	return objRewrite.pckBlocks.has(objSong.pckBlocks[intEntry]) and is_equal_approx(objRewrite.fltBpm, objSong.fltBpm)
+
+
+## Goes over to the changed song on the spot, with a short fade between the two so that it does not click. Returns the frames that took.
+func _swap(intRoom: int) -> int:
+	var intCount: int = mini(mini(intRoom, INT_BLOCK), objSong.row_frame(NtPattern.INT_ROWS, float(intRate)) - intAt)
+	if intCount < INT_SWAP:
+		return 0
+	var arrOld: Array[PackedVector2Array] = []
+	for intPart: int in NtSong.INT_PARTS:
+		arrOld.append(_block(intPart, intCount))
+	var intHere: int = intAt
+	intJump = _find_entry(objSong, intEntry, objRewrite)
+	_take_cue()
+	intAt = intHere
+	for intPart: int in NtSong.INT_PARTS:
+		var pckNew: PackedVector2Array = _block(intPart, intCount)
+		var pckOld: PackedVector2Array = arrOld[intPart]
+		if pckNew != pckOld:
+			for intFrame: int in intCount:
+				pckNew[intFrame] = pckOld[intFrame].lerp(pckNew[intFrame], float(intFrame) / float(intCount))
+		arrBacks[intPart].push_buffer(pckNew)
+	intAt += intCount
+	return intCount
 
 
 ## The next frames of a part, with what still rings from before.
@@ -746,6 +845,7 @@ func _next_entry() -> void:
 		var objPattern: NtPattern = objSong.arrOrder[intEntry][intPart]
 		arrTails[intPart] = PackedVector2Array() if objPattern == null else objPattern.pckTail
 	intAt = 0
+	intEntryBefore = intEntry
 	intBarsSince += 4
 	_plan_next()
 	if _is_cued():
@@ -755,6 +855,8 @@ func _next_entry() -> void:
 		# At the very end, go round once more rather than on to another song.
 		if intEntry + 1 >= objSong.arrOrder.size():
 			return
+	if bolLoopEntry:
+		return
 	if _is_early() and intBarsSince >= intAreaBars and _is_ready(objNextSong, 0):
 		_change_song()
 	elif intEntry + 1 < objSong.arrOrder.size():
@@ -802,7 +904,13 @@ func _coming_song() -> NtSong:
 
 
 func _coming_entry() -> int:
-	return intJump if intJump >= 0 else intEntry + 1
+	if intJump >= 0:
+		return intJump
+	var objTo: NtSong = _coming_song()
+	var intHere: int = _find_entry(objSong, intEntry, objTo) if objTo.bolWritten else intEntry
+	if bolLoopEntry:
+		return clampi(intHere, 0, objTo.arrOrder.size() - 1)
+	return (intHere + 1) % objTo.arrOrder.size() if objTo.bolRepeat else intHere + 1
 
 
 func _drop_cue() -> void:
@@ -820,6 +928,8 @@ func _take_cue() -> void:
 	intEntry = _coming_entry()
 	intAt = 0
 	if objRewrite != null:
+		if objNextSong == objSong:
+			objNextSong = null
 		objSong = objRewrite
 		bolTidy = true
 	_drop_cue()
