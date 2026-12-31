@@ -96,6 +96,14 @@ tooltip_text = "On to the next four bars"
 script = ExtResource("5")
 intIcon = 3
 
+[node name="Stop" type="Button" parent="Column/Player"]
+visible = false
+custom_minimum_size = Vector2(44, 32)
+layout_mode = 2
+tooltip_text = "Stop the tune"
+script = ExtResource("5")
+intIcon = 4
+
 [node name="Title" type="Label" parent="Column/Player"]
 layout_mode = 2
 size_flags_horizontal = 3

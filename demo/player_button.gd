@@ -2,7 +2,7 @@ class_name PlayerButton
 extends Button
 ## A button with a music player's icon on it, drawn here so that it looks the same everywhere, the web included.
 
-enum Icon { REWIND, PLAY, PAUSE, FORWARD }
+enum Icon { REWIND, PLAY, PAUSE, FORWARD, STOP }
 
 @export var intIcon: Icon = Icon.PLAY:
 	set(intValue):
@@ -23,6 +23,8 @@ func _draw() -> void:
 			_skip(vc2Middle, fltHalf, -1.0)
 		Icon.FORWARD:
 			_skip(vc2Middle, fltHalf, 1.0)
+		Icon.STOP:
+			draw_rect(Rect2(vc2Middle - Vector2.ONE * fltHalf * 0.85, Vector2.ONE * fltHalf * 1.7), Color.WHITE)
 
 
 ## Pointing right (1) or left (-1).

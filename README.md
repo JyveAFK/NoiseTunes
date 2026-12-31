@@ -20,14 +20,14 @@ In the demo you can also:
   it again, round and round, until you play something else. It has its own key and BPM. This too only saves when the demo is run from Godot.
 - **Edit a song:** "Edit song" opens the song that is playing in a note editor, on a screen of its own. See below.
 - **Use your own WAVs:** the button "Sounds and ambience" opens a screen of its own. Pick a style and a type of sound, add WAVs to that
-  type's list by loading or dropping them, pick the one to play, and press Generate: nothing changes before that. "Clear selection" goes back to
+  type's list by loading or dropping them, pick the one to play, and press play at the top: nothing changes before that. "Clear selection" goes back to
   the generated sound. The ambience can play several at once, each with its own stretch. Set the rate where a file has it wrong; a new
   one starts with the rate of the last. The lists are remembered as file paths in Godot's user data folder. What is picked belongs to the style
   until you close the demo, or for good with Save as style. A saved style holds the sounds themselves, so check you may share them
   before you commit the file.
-- **Listen to the ambience alone:** on that screen's Ambience page, "Generate and listen" makes just the ambience and plays it there, louder than
-  under a tune. Change a WAV or its stretch and press it again: the one before plays until the new one is made. "With tune" brings the
-  song in, with the ambience at its real level.
+- **Make the ambience and hear it alone:** that screen's Ambience page has its own Generate, Play and Stop, and shows whether there is Nothing,
+  or it is Generating, Generated or Changed since. Play is louder than under a tune, and has the last one that was made until you generate again. The play
+  button at the top plays the tune, with or without the ambience by "Include ambience". Starting either stops the other.
 
 Songs do not all start alike: some build up over eight bars, some kick straight in, and the Undead creep up on you. Some
 have a middle 8, some do not.

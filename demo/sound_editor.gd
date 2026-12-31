@@ -1,16 +1,21 @@
 class_name SoundEditor
 extends VBoxContainer
 ## The demo's second screen: the WAVs that a style plays in place of its generated sounds. Pick a type on the left, add WAVs to its list, pick which one
-## is active, and press Generate. Until then nothing changes in what is playing. The ambience can also be made and heard by itself, without the tune.
+## is active, and play the tune: until then nothing changes in what is playing. The ambience has controls of its own, to make it and to hear it alone.
+## Either the tune plays or the ambience alone, never both.
 
-## The style has new sounds: whether any of its instruments changed, and whether its ambience did.
-signal generated(resStyle: NtStyle, bolTune: bool, bolAmbience: bool)
-## The ambience of this style is about to be heard by itself, so a song of the style has to be on, for its key and for when the tune joins in.
+## The tune is to play a song of this style, and whether any of its instruments changed.
+signal tune_wanted(resStyle: NtStyle, bolNew: bool)
+## The ambience of this style is about to be heard alone, so a song of the style has to be on, for its key.
 signal listening(resStyle: NtStyle)
 
 const COL_ACTIVE: Color = Color(0.85, 0.55, 1.0)
 const COL_GENERATED: Color = Color(1.0, 1.0, 1.0, 0.45)
 const COL_CHANGED: Color = Color(1.0, 0.75, 0.3)
+## What there is of the ambience, and how that is shown.
+enum State { NOTHING, GENERATING, GENERATED, CHANGED }
+const STR_STATES: Array[String] = ["Nothing", "Generating...", "Generated", "Changed (Play still has the last one)"]
+const COL_STATES: Array[Color] = [COL_GENERATED, COL_CHANGED, COL_ACTIVE, COL_CHANGED]
 const FLT_PREVIEW_DB: float = -10.0
 ## How loud an ambience is while it is heard by itself (0 is as loud as a tune), and how long one takes to fade into the next, seconds.
 const FLT_LISTEN_DB: float = -3.0
@@ -22,10 +27,12 @@ const FLT_LISTEN_FADE: float = 2.5
 @onready var nodClear: Button = $Middle/Sounds/Head/Clear
 @onready var nodHint: Label = $Middle/Sounds/Hint
 @onready var nodListen: HBoxContainer = $Middle/Sounds/Listen
-@onready var nodWithTune: CheckButton = $Middle/Sounds/Listen/WithTune
+@onready var nodPlay: Button = $Middle/Sounds/Listen/Play
+@onready var nodState: Label = $Middle/Sounds/Listen/State
+@onready var nodInclude: CheckBox = $Top/Include
 @onready var nodStop: Button = $Middle/Sounds/Listen/Stop
 @onready var nodRows: VBoxContainer = $Middle/Sounds/Scroll/Rows
-@onready var nodStatus: Label = $Bottom/Status
+@onready var nodStatus: Label = $Status
 @onready var nodPicker: FileDialog = $Picker
 @onready var nodPreview: AudioStreamPlayer = $Preview
 
@@ -41,10 +48,11 @@ var arrActive: Array[Label] = []
 var objHeard: SoundFile
 var dicHear: Dictionary[SoundFile, PlayerButton] = {}
 var strMessage: String = ""
-## Whether the ambience is being listened to, the one that is to take over once it is made, and how NoiseTunes was set before.
-var bolListening: bool = false
-var resComing: NtAmbience
+## Whose ambience is being heard alone, or null, and how NoiseTunes was set before.
+var objListening: SoundChoice
 var dicBefore: Dictionary[String, Variant] = {}
+## An ambience that goes on until the one that takes its place is made.
+var resHeld: NtAmbience
 
 
 func _ready() -> void:
@@ -57,23 +65,26 @@ func _ready() -> void:
 	nodStyles.item_selected.connect(func(_intIndex: int) -> void: _show_style())
 	$Middle/Sounds/Head/Load.pressed.connect(nodPicker.popup_centered_ratio.bind(0.7))
 	nodClear.pressed.connect(_clear)
-	$Bottom/Generate.pressed.connect(_generate)
-	$Middle/Sounds/Listen/Make.pressed.connect(_listen)
-	nodWithTune.toggled.connect(_bring_tune)
+	$Middle/Sounds/Listen/Make.pressed.connect(_generate)
+	nodPlay.pressed.connect(_listen)
+	nodInclude.toggled.connect(_include)
 	nodStop.pressed.connect(_stop_listening)
 	nodPicker.files_selected.connect(add_files)
 	get_window().files_dropped.connect(_drop)
 
 
 func _process(_fltDelta: float) -> void:
+	# Also while the player's screen is shown: the ambience may still be in the making.
+	_collect()
 	if not is_visible_in_tree():
 		return
 	for objSound: SoundFile in dicHear:
 		dicHear[objSound].intIcon = PlayerButton.Icon.PAUSE if nodPreview.playing and objSound == objHeard else PlayerButton.Icon.PLAY
-	if resComing != null and nodTunes.nodAmbience.is_made(resComing):
-		nodTunes.play_ambience(resComing)
-		resComing = null
-	nodStop.disabled = not bolListening
+	var intState: State = _state()
+	nodState.text = STR_STATES[intState]
+	nodState.modulate = COL_STATES[intState]
+	nodPlay.disabled = choice().objMade == null
+	nodStop.disabled = objListening == null
 	nodStatus.text = _status()
 
 
@@ -83,16 +94,15 @@ func open(resStyle: NtStyle) -> void:
 	for resOne: NtStyle in arrStyles:
 		nodStyles.add_item(resOne.strName)
 	nodStyles.selected = maxi(arrStyles.find(resStyle), 0)
+	nodInclude.set_pressed_no_signal(nodTunes.bolAmbience)
 	show()
 	_show_style()
 
 
-## With the tune on, the music goes on in the player.
+## The tune goes on in the player, the ambience by itself does not.
 func close() -> void:
 	nodPreview.stop()
-	if bolListening and not nodWithTune.button_pressed:
-		_stop_listening()
-	_end_listening()
+	_stop_listening()
 	hide()
 
 
@@ -245,19 +255,14 @@ func _stretch_box(objSound: SoundFile) -> SpinBox:
 func _status() -> String:
 	if not strMessage.is_empty():
 		return strMessage
-	if resComing != null:
-		return "Making the ambience... The one before plays until it is ready"
 	var objChoice: SoundChoice = choice()
 	var pckChanged: PackedStringArray = PackedStringArray()
 	for intType: int in SoundList.INT_TYPES:
-		if objChoice.is_changed(intType):
+		if objChoice.is_changed(intType) and (intType != SoundList.INT_AMBIENCE or nodInclude.button_pressed):
 			pckChanged.append(SoundList.STR_TYPES[intType])
-	if not pckChanged.is_empty():
-		return "Waiting for Generate: %s" % ", ".join(pckChanged)
-	var resMaking: NtAmbience = nodTunes.nodAmbience.resWanted
-	if resMaking != null and resMaking == objChoice.resStyle.resAmbience and not nodTunes.nodAmbience.is_made(resMaking):
-		return "Making the ambience..."
-	return ""
+	if pckChanged.is_empty():
+		return ""
+	return "%s to hear in the tune: %s" % ["Pause and play again" if is_tune_playing() else "Press play at the top", ", ".join(pckChanged)]
 
 
 # ---------------------------------------------------------------- the list
@@ -337,91 +342,158 @@ func _hear(objSound: SoundFile) -> void:
 	nodPreview.play()
 
 
-# ---------------------------------------------------------------- using it
+# ---------------------------------------------------------------- the tune
 
-## Puts all that is picked into the style at once.
-func _generate() -> void:
+func is_listening() -> bool:
+	return objListening != null
+
+
+## Whether the tune is on and not paused.
+func is_tune_playing() -> bool:
+	return nodTunes.bolOn and nodTunes.bolTune and not nodTunes.bolPaused and objListening == null
+
+
+## Puts all that is picked into the style, and has it play. The ambience is left as it is if it is not to be heard.
+func play_tune() -> void:
 	nodPreview.stop()
 	_end_listening()
 	strMessage = ""
 	var objChoice: SoundChoice = choice()
-	var bolTune: bool = false
-	var bolAmbience: bool = false
+	var bolNew: bool = false
 	var pckLost: PackedStringArray = PackedStringArray()
-	for intType: int in SoundList.INT_TYPES:
+	for intType: int in SoundList.INT_AMBIENCE:
 		var strBefore: String = objChoice.pckDone[intType]
 		pckLost.append_array(objChoice.apply(intType))
-		if objChoice.pckDone[intType] != strBefore:
-			bolTune = bolTune or intType != SoundList.INT_AMBIENCE
-			bolAmbience = bolAmbience or intType == SoundList.INT_AMBIENCE
+		bolNew = bolNew or objChoice.pckDone[intType] != strBefore
+	if nodInclude.button_pressed:
+		pckLost.append_array(_make_ambience(objChoice))
 	_show_rows()
-	generated.emit(objChoice.resStyle, bolTune, bolAmbience)
+	_tell_lost(pckLost)
+	tune_wanted.emit(objChoice.resStyle, bolNew)
+	_steer()
+
+
+## The same switch as the player's own.
+func _include(bolOn: bool) -> void:
+	strMessage = ""
+	if objListening != null:
+		dicBefore["bolAmbience"] = bolOn
+	else:
+		nodTunes.bolAmbience = bolOn
+
+
+func _tell_lost(pckLost: PackedStringArray) -> void:
 	if not pckLost.is_empty():
 		strMessage = "Left out, as the file cannot be read: %s" % ", ".join(pckLost)
-	elif bolAmbience and not nodTunes.bolAmbience:
-		strMessage = "The ambience is switched off on the player screen"
-	elif bolTune and not nodTunes.bolTune:
-		strMessage = "The tune is switched off on the player screen"
 
 
-# ---------------------------------------------------------------- listening to the ambience
+# ---------------------------------------------------------------- the ambience alone
 
-## Makes the ambience from what is picked and plays it here, without the tune unless that is switched on. One that is playing goes on until the new
-## one is made. The other types stay as they are.
+## Makes the ambience from what is picked, and does not play it. One that is playing goes on until the new one is made, and then fades into it.
+func _generate() -> void:
+	strMessage = ""
+	var objChoice: SoundChoice = choice()
+	var pckLost: PackedStringArray = _make_ambience(objChoice)
+	_show_rows()
+	_tell_lost(pckLost)
+	if objChoice.resStyle.resAmbience == null:
+		if objListening == objChoice:
+			_stop_listening()
+		if pckLost.is_empty():
+			strMessage = "Pick a WAV first: this style has no ambience of its own"
+	_steer()
+
+
+func _make_ambience(objChoice: SoundChoice) -> PackedStringArray:
+	var nodMaker: NtAmbiencePlayer = nodTunes.nodAmbience
+	var resBefore: NtAmbience = objChoice.resStyle.resAmbience
+	var pckLost: PackedStringArray = objChoice.apply(SoundList.INT_AMBIENCE)
+	var resNow: NtAmbience = objChoice.resStyle.resAmbience
+	if resNow != resBefore:
+		nodMaker.arrQueue.erase(resBefore)
+	if resNow == null:
+		objChoice.objMade = null
+	else:
+		_give_back(objChoice)
+		nodMaker.prepare(resNow)
+	return pckLost
+
+
+## NoiseTunes only keeps the last few: puts one that was let go of back, rather than have it made again.
+func _give_back(objChoice: SoundChoice) -> void:
+	if objChoice.objMade != null and not nodTunes.nodAmbience.is_made(objChoice.objMade.resAmbience):
+		nodTunes.nodAmbience.dicMade[objChoice.objMade.resAmbience] = objChoice.objMade
+
+
+## Takes note of what has been made.
+func _collect() -> void:
+	for resStyle: NtStyle in dicChoices:
+		var resNow: NtAmbience = resStyle.resAmbience
+		if resNow != null and nodTunes.nodAmbience.is_made(resNow):
+			dicChoices[resStyle].objMade = nodTunes.nodAmbience.dicMade[resNow]
+	_steer()
+
+
+func _state() -> State:
+	var objChoice: SoundChoice = choice()
+	var resNow: NtAmbience = objChoice.resStyle.resAmbience
+	var nodMaker: NtAmbiencePlayer = nodTunes.nodAmbience
+	var bolMade: bool = objChoice.objMade != null and objChoice.objMade.resAmbience == resNow
+	if resNow != null and not bolMade:
+		if nodMaker.resWanted == resNow or nodMaker.arrQueue.has(resNow) or (nodMaker.objJob != null and nodMaker.objJob.resAmbience == resNow):
+			return State.GENERATING
+	if objChoice.objMade == null:
+		return State.NOTHING
+	return State.CHANGED if objChoice.is_changed(SoundList.INT_AMBIENCE) or not bolMade else State.GENERATED
+
+
+## Keeps the last one that was made playing until the next is ready. One that was picked on the player's screen is left alone.
+func _steer() -> void:
+	if nodTunes.resOwnAmbience != null and nodTunes.resOwnAmbience != resHeld:
+		resHeld = null
+		return
+	var objChoice: SoundChoice = objListening
+	if objChoice == null and nodTunes.objSong != null:
+		objChoice = dicChoices.get(nodTunes.objSong.resStyle)
+	resHeld = null
+	if objChoice != null and objChoice.objMade != null and (objListening != null or objChoice.objMade.resAmbience != objChoice.resStyle.resAmbience):
+		_give_back(objChoice)
+		resHeld = objChoice.objMade.resAmbience
+	nodTunes.play_ambience(resHeld)
+
+
+## Plays the last one that was made, without the tune.
 func _listen() -> void:
 	nodPreview.stop()
 	strMessage = ""
-	var objChoice: SoundChoice = choice()
-	var pckLost: PackedStringArray = objChoice.apply(SoundList.INT_AMBIENCE)
-	_show_rows()
-	if not pckLost.is_empty():
-		strMessage = "Left out, as the file cannot be read: %s" % ", ".join(pckLost)
-	var resNew: NtAmbience = objChoice.resStyle.resAmbience
-	if resNew == null:
-		strMessage = "Nothing to hear: pick a WAV first" if pckLost.is_empty() else strMessage
+	if choice().objMade == null:
 		return
-	var resOld: NtAmbience = nodTunes.nodAmbience.resWanted if nodTunes.nodAmbience.is_heard() else null
-	if not bolListening:
-		bolListening = true
+	if objListening == null:
 		for strWhat: String in ["bolTune", "bolAmbience", "fltAmbienceLiftDb", "fltAmbienceFade"]:
 			dicBefore[strWhat] = nodTunes.get(strWhat)
+		nodTunes.bolTune = false
 		nodTunes.bolAmbience = true
 		nodTunes.fltAmbienceLiftDb = FLT_LISTEN_DB - nodTunes.fltAmbienceDb
 		nodTunes.fltAmbienceFade = FLT_LISTEN_FADE
-	nodTunes.bolTune = nodWithTune.button_pressed
-	listening.emit(objChoice.resStyle)
-	if resComing != null:
-		nodTunes.nodAmbience.arrQueue.erase(resComing)
-		resComing = null
-	if resOld == null or resOld == resNew:
-		nodTunes.play_ambience(resNew)
-		return
-	nodTunes.play_ambience(resOld)
-	nodTunes.nodAmbience.prepare(resNew)
-	resComing = resNew
-
-
-## The tune joins in, and the ambience goes down to where it is in a game; or the other way round.
-func _bring_tune(bolOn: bool) -> void:
-	if bolListening:
-		nodTunes.bolTune = bolOn
+	objListening = choice()
+	listening.emit(objListening.resStyle)
+	_steer()
 
 
 func _stop_listening() -> void:
+	if objListening == null:
+		return
 	nodTunes.stop()
 	_end_listening()
 	# It goes as fast as when it is switched off, not as slowly as when the player walks out of an area.
 	nodTunes.bolSwitched = true
 
 
-## Puts NoiseTunes back as it was set. The ambience is the style's own by now.
+## Puts NoiseTunes back as it was set.
 func _end_listening() -> void:
-	if not bolListening:
+	if objListening == null:
 		return
-	bolListening = false
-	if resComing != null:
-		nodTunes.nodAmbience.arrQueue.erase(resComing)
-		resComing = null
+	objListening = null
 	for strWhat: String in dicBefore:
 		nodTunes.set(strWhat, dicBefore[strWhat])
-	nodTunes.play_ambience(null)
+	_steer()
