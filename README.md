@@ -35,7 +35,8 @@ It opens the song that is playing, made-up or saved, to be changed, or press "Ne
 For other instruments, first play a song of another style or number, or pick your WAVs for it.
 
 - **Notes:** type them as on a piano, Z to M for the lower octave and Q to U for the upper. 1 ends a note, Delete clears. You hear each as you type it, and the
-  song has it a moment later. Drag, or hold shift with the arrows, to select; click a channel's name for all of it.
+  song has it a moment later. Hold shift to only hear a note: nothing is written, and the cursor stays. With "Step after each note" off, each key writes its
+  note and the cursor stays too. Drag, or hold shift with the arrows, to select; click a channel's name for all of it.
 - **Copying notes:** Ctrl+C, Ctrl+X and Ctrl+V, in the same block or any other. The pitch buttons move what is selected up or down; in a selection with
   other parts, the drums stay as they are.
 - **Blocks:** the row at the top is the song, four bars each. "Repeat" puts the same block in once more, so that a change to one is made in both. "Copy

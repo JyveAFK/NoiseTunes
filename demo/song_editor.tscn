@@ -66,12 +66,14 @@ modulate = Color(1, 1, 1, 0.6)
 size_flags_horizontal = 3
 horizontal_alignment = 2
 clip_text = true
-text = "Drag a block to move it"
+text_overrun_behavior = 3
+text = "Notes: Z to M, Q to U   Shift: only hear it   1: end"
 
 [node name="Strip" type="Control" parent="."]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 34)
 mouse_default_cursor_shape = 2
+tooltip_text = "Drag a block to move it"
 script = ExtResource("2")
 
 [node name="Grid" type="Control" parent="."]
@@ -93,13 +95,17 @@ tooltip_text = "The octave of the Z key, for each part by itself"
 max_value = 7.0
 value = 4.0
 
-[node name="StepLabel" type="Label" parent="Notes"]
+[node name="StepOn" type="CheckBox" parent="Notes"]
 layout_mode = 2
-text = "Step"
+focus_mode = 0
+button_pressed = true
+tooltip_text = "Off: the cursor stays where it is, so that you can change the note until it is right"
+text = "Step after each note"
 
 [node name="Step" type="SpinBox" parent="Notes"]
 layout_mode = 2
 tooltip_text = "Rows the cursor goes down after each note"
+min_value = 1.0
 max_value = 16.0
 value = 1.0
 
@@ -171,15 +177,6 @@ layout_mode = 2
 focus_mode = 0
 tooltip_text = "Ctrl+Y"
 text = "Redo"
-
-[node name="Keys" type="Label" parent="Notes"]
-modulate = Color(1, 1, 1, 0.6)
-layout_mode = 2
-size_flags_horizontal = 3
-horizontal_alignment = 2
-clip_text = true
-text_overrun_behavior = 3
-text = "Z to M, Q to U: notes   1: end   Delete"
 
 [node name="File" type="HBoxContainer" parent="."]
 layout_mode = 2
