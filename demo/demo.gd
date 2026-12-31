@@ -39,7 +39,7 @@ func _ready() -> void:
 	nodView.nodTunes = nodTunes
 	nodStrip.nodTunes = nodTunes
 	arrAreas = NoiseTunes.faction_styles()
-	arrChoices = nodTunes.arrStyles + arrAreas
+	arrChoices = nodTunes.arrStyles + arrAreas + NoiseTunes.train_styles()
 	nodArea.add_item("Nobody's area")
 	for resStyle: NtStyle in arrAreas:
 		nodArea.add_item("%s' area" % resStyle.strName)

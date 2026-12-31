@@ -76,6 +76,15 @@ comes back to in the chorus.
 | Greenskins | Distorted bass, tribal toms and a rough war horn riff | 98 to 110 |
 | Elves | Glass arps and a flute in a bright, floating scale | 84 to 96 |
 
+### Train
+
+In `styles/train/`, for a journey through the snow ([SnowTrain](https://github.com/JyveAFK/SnowTrain)), and only played when asked for.
+
+| Style | What it is | Tempo |
+| --- | --- | --- |
+| Snow Ride | Music box, celeste or felt piano over a soft pad, a shaker and a few sleigh bells | 66 to 78 |
+| Station | Cheerful: plucked strings and bass, brushes, a whistle or a clarinet. It starts with the tune, as a stop can be short | 98 to 114 |
+
 ## Using it in a game
 
 Copy `addons/noise_tunes/` into the game. There is no plugin to switch on.
@@ -92,6 +101,12 @@ nodTunes.stop()
 
 When a song ends the next one starts, in any of `arrStyles`. `song_started` tells you which, for a "now playing"
 card. Sound goes to a "Tunes" bus inside the game's "Music" bus if it has one.
+
+A tune for each place, always the same one, needs no list of song numbers. Its name gives the number:
+
+```gdscript
+nodTunes.play(load("res://addons/noise_tunes/styles/train/station.tres"), NoiseTunes.number_of("Snowbrook Halt"))
+```
 
 `fltIntensity` brings the parts in one by one: pad, arp, bass, drums, lead. They always play in step, so it can
 follow the game from moment to moment.
