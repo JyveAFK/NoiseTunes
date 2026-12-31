@@ -16,6 +16,8 @@ In the demo you can also:
 - **Set the key and the BPM:** both are Auto until you change them. The song that is playing follows from the next four bars on.
 - **Save as style:** writes the style, with your key, BPM and WAVs, to a new file beside the one it came from, and adds it to the menu.
   What is on Auto stays as it was in the style. Song numbers keep their tunes. It only works when the demo is run from Godot.
+- **Save a song:** give it a name, and "Save song" keeps the song that is playing, note for note, in a file of its own. The menu beside it plays
+  it again, round and round, until you play something else. It has its own key and BPM. This too only saves when the demo is run from Godot.
 - **Use your own WAVs:** the button "Sounds and ambience" opens a screen of its own. Pick a style and a type of sound, add WAVs to that
   type's list by loading or dropping them, pick the one to play, and press Generate: nothing changes before that. "Clear selection" goes back to
   the generated sound. The ambience can play several at once, each with its own stretch. Set the rate where a file has it wrong; a new
@@ -106,6 +108,23 @@ nodTunes.save_style(load("res://addons/noise_tunes/styles/darkwave.tres"), "Dark
 - `rewrite()` and `jump_to()` wait for the end of the four bars, and for the sound to be made, so the music stays in time.
 - A style has its own `Key`, and `Tunes Of`: the name of a style whose tunes its song numbers give.
 
+### Saved songs
+
+A tune for one person or place, the same every time:
+
+```gdscript
+nodTunes.play_song(load("res://addons/noise_tunes/songs/barkeeper.tres"))           # round and round, until play() or stop()
+nodTunes.play()                                                                     # back to made-up songs, the area's if it has any
+nodTunes.play_song(load("res://addons/noise_tunes/songs/barkeeper.tres"), false)    # once, then made-up songs
+nodTunes.save_song(nodTunes.objSong, "Barkeeper")                                   # a new file in songs/; only when run from Godot
+```
+
+- **What is in the file:** the notes, order, key, tempo and instruments, some 50 to 120 KB. It does not need its song number any more, so it stays
+  the same whatever becomes of the composer. An instrument is a link to its own file, and swing, reverb and ambience are those of its style.
+- **WAVs:** a song saved with WAVs holds the sounds themselves, so check you may share them before you commit the file.
+- **Areas, moods and breaks:** a song that goes round stays when the player crosses into another area, and comes back after a break. The mix
+  still follows gloom, calm, tension and intensity. `intKey`, `fltBpm` and `rewrite()` leave it alone.
+
 ### Ambience and breaks
 
 A style can have an ambience (`resAmbience`): a synth sound or a WAV stretched many times over into a slow, seamless bed, kept well
@@ -180,7 +199,7 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 | --- | --- |
 | `noise_tunes.gd` | `NoiseTunes`: the node. Has patterns made ahead of time, plays them, mixes the parts |
 | `nt_composer.gd` | `NtComposer`: a style and a seed in, an `NtSong` out: chords, bass, arps, drums and fills, and a tune with repeated motifs |
-| `nt_song.gd`, `nt_pattern.gd`, `nt_channel.gd` | The song: the order list, four-bar patterns, and rows of note, volume and effect |
+| `nt_song.gd`, `nt_pattern.gd`, `nt_channel.gd` | The song: the order list, four-bar patterns, and rows of note, volume and effect. All of it can be saved in a file |
 | `nt_render_job.gd` | `NtRenderJob`: the tracker: plays one pattern into memory, six ticks a row |
 | `nt_voice.gd`, `nt_drum_voice.gd`, `nt_sample.gd` | Make the samples from the instruments |
 | `nt_wav.gd`, `nt_wav_voice.gd` | A WAV as an instrument: finds its note, a loop and its loudness |

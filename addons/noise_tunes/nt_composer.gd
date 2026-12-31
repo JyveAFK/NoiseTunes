@@ -252,6 +252,7 @@ func _drums(strKind: String, bolFirst: bool, bolLast: bool) -> NtPattern:
 		if arrDrums[intDrum] == null:
 			continue
 		var objChannel: NtChannel = NtChannel.new(arrDrums[intDrum], INT_ROWS, arrPans[intDrum], arrDrums[intDrum].fltGain * db_to_linear(resStyle.fltDrumsDb))
+		objChannel.intSlot = NtStyle.Slot.KICK + intDrum
 		var strLine: String = pckLines[intDrum] if intDrum < pckLines.size() else ""
 		for intRow: int in INT_ROWS:
 			var intStep: int = intRow % INT_BAR
@@ -299,6 +300,7 @@ func _pump(objPattern: NtPattern, strKick: String, fltShare: float) -> void:
 func _bass(strKind: String, strKick: String) -> NtPattern:
 	var objPattern: NtPattern = NtPattern.new()
 	var objChannel: NtChannel = NtChannel.new(resBass, INT_ROWS, 0.0, resBass.fltGain * db_to_linear(resStyle.fltBassDb))
+	objChannel.intSlot = NtStyle.Slot.BASS
 	var pckChords: PackedInt32Array = dicChords[strKind]
 	for intRow: int in INT_ROWS:
 		var intBar: int = floori(float(intRow) / float(INT_BAR))
@@ -345,6 +347,7 @@ func _pad(strKind: String, strKick: String) -> NtPattern:
 	for intVoice: int in intVoices:
 		var fltPan: float = 0.0 if intVoices == 1 else (float(intVoice) / float(intVoices - 1) - 0.5) * 1.3
 		objPattern.arrChannels.append(NtChannel.new(resPad, INT_ROWS, fltPan, fltGain))
+		objPattern.arrChannels[intVoice].intSlot = NtStyle.Slot.PAD
 	var bolHeld: bool = strPadRhythm.count("x") == 1
 	for intRow: int in INT_ROWS:
 		var intBar: int = floori(float(intRow) / float(INT_BAR))
@@ -371,6 +374,7 @@ func _arp(strKind: String, strKick: String) -> NtPattern:
 	var objPattern: NtPattern = NtPattern.new()
 	var fltGain: float = resArp.fltGain * db_to_linear(resStyle.fltArpDb)
 	var objChannel: NtChannel = NtChannel.new(resArp, INT_ROWS, -0.35, fltGain)
+	objChannel.intSlot = NtStyle.Slot.ARP
 	var strLine: String = dicArps[strKind]
 	for intRow: int in INT_ROWS:
 		var intBar: int = floori(float(intRow) / float(INT_BAR))
@@ -392,13 +396,13 @@ func _arp(strKind: String, strKick: String) -> NtPattern:
 	return objPattern
 
 
+## Of a pattern's first channel.
 func _echo(objFrom: NtChannel, intRows: int, fltShare: float, fltPan: float) -> NtChannel:
 	var objOut: NtChannel = NtChannel.new(objFrom.resPatch, INT_ROWS, fltPan, objFrom.fltGain * fltShare)
-	for intRow: int in range(intRows, INT_ROWS):
-		objOut.pckNotes[intRow] = objFrom.pckNotes[intRow - intRows]
-		objOut.pckVolumes[intRow] = objFrom.pckVolumes[intRow - intRows]
-		objOut.pckFx[intRow] = objFrom.pckFx[intRow - intRows]
-		objOut.pckValues[intRow] = objFrom.pckValues[intRow - intRows]
+	objOut.intSlot = objFrom.intSlot
+	objOut.intEchoOf = 0
+	objOut.intEchoRows = intRows
+	objOut.echo(objFrom, intRows)
 	return objOut
 
 
@@ -451,6 +455,8 @@ func _lead(strKind: String, bolClosed: bool, bolSecond: bool) -> NtPattern:
 	var fltGain: float = resPatch.fltGain * db_to_linear(resStyle.fltLeadDb)
 	var objChannel: NtChannel = NtChannel.new(resPatch, INT_ROWS, 0.1, fltGain)
 	var objUnder: NtChannel = NtChannel.new(resPatch, INT_ROWS, -0.4, fltGain * 0.5)
+	objChannel.intSlot = NtStyle.Slot.BELL if strKind == "B" and resBell != null else NtStyle.Slot.LEAD
+	objUnder.intSlot = objChannel.intSlot
 	var objMotif: Motif = dicMotifs[strKind]
 	# The key two octaves up from the bass, or three where that is too low to sing out.
 	var intBase: int = intRoot + (24 if intRoot >= 36 else 36)

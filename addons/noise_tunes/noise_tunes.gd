@@ -18,6 +18,7 @@ signal song_started(objNewSong: NtSong)
 const STR_STYLES: String = "res://addons/noise_tunes/styles/"
 const STR_FACTIONS: String = "res://addons/noise_tunes/styles/factions/"
 const STR_AMBIENCES: String = "res://addons/noise_tunes/ambiences/"
+const STR_SONGS: String = "res://addons/noise_tunes/songs/"
 const STR_BUS: String = "Tunes"
 const STR_ROOM_BUS: String = "TunesRoom"
 const STR_WIDE_BUS: String = "TunesWide"
@@ -138,6 +139,8 @@ var fltFadeSeconds: float = 1.0
 var resWaitingStyle: NtStyle
 var intWaitingSeed: int = 0
 var bolWaiting: bool = false
+## The saved song that is waited for, in place of a style and a number.
+var objWaitingSong: NtSong
 ## The music of the area the player is in (null: any of arrStyles), and how many bars ago they crossed into it.
 var resArea: NtStyle
 var intBarsSince: int = 0
@@ -235,12 +238,43 @@ static func _styles_in(strFolder: String) -> Array[NtStyle]:
 	return arrOut
 
 
+## The songs that were saved in songs/, by name.
+static func all_songs() -> Array[NtSong]:
+	var arrOut: Array[NtSong] = []
+	for strFile: String in ResourceLoader.list_directory(STR_SONGS):
+		if strFile.ends_with(".tres"):
+			arrOut.append(load(STR_SONGS + strFile) as NtSong)
+	return arrOut
+
+
 ## Starts a song, fading out what is playing. The same style and seed always give the same song. With no
 ## style it picks one (the area's, in an area), and with no seed (0) too.
 func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -> void:
 	_end_pause()
 	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
 	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
+	objWaitingSong = null
+	_wait_for_it(fltFadeOut)
+
+
+## Plays a saved song just as it was saved, in its own key and tempo, fading out what is playing: a tune for one person or place. It goes round, whatever area
+## the player is in, until the next play() or stop(). Without bolRepeat, made-up songs follow it as usual.
+func play_song(objSaved: NtSong, bolRepeat: bool = true, fltFadeOut: float = 1.5) -> void:
+	if objSaved == null or objSaved.arrOrder.is_empty() or objSaved.resStyle == null:
+		push_warning("NoiseTunes: there is no song to play")
+		return
+	_end_pause()
+	# A copy, so that the sound made for it is let go of with it, and the game's own stays as it was.
+	objWaitingSong = objSaved.copy()
+	objWaitingSong.bolWritten = true
+	objWaitingSong.bolRepeat = bolRepeat
+	intWaitingSeed = objSaved.intSeed
+	resWaitingStyle = objSaved.resStyle
+	_wait_for_it(fltFadeOut)
+
+
+## Has what is waiting begin once this has faded out.
+func _wait_for_it(fltFadeOut: float) -> void:
 	bolWaiting = true
 	bolOn = true
 	fltStartFade = fltBreakFadeIn if bolResting else 0.0
@@ -255,7 +289,7 @@ func enter_area(resStyle: NtStyle) -> void:
 		return
 	resArea = resStyle
 	intBarsSince = 0
-	if objNextSong != null and resArea != null and objNextSong.resStyle != resArea:
+	if objNextSong != null and resArea != null and objNextSong.resStyle != resArea and not objNextSong.bolRepeat:
 		objNextSong = null
 	if objSong != null and _is_early():
 		_write_next()
@@ -274,12 +308,16 @@ func jump_to(intTo: int, bolNow: bool = false) -> void:
 		_take_cue()
 
 
-## Goes this many entries on or back (below 0) at once. Before the start is the start, and past the end is the next song.
+## Goes this many entries on or back (below 0) at once. Before the start is the start, and past the end is the next song, or the start of one that goes
+## round.
 func skip(intBy: int) -> void:
 	if not _is_song_on():
 		return
 	if intEntry + intBy < _coming_song().arrOrder.size():
 		jump_to(maxi(intEntry + intBy, 0), true)
+		return
+	if objSong.bolRepeat:
+		jump_to(0, true)
 		return
 	if objNextSong == null:
 		_write_next()
@@ -290,10 +328,10 @@ func skip(intBy: int) -> void:
 
 
 ## Has the song that is playing follow a change of intKey, fltBpm or its style (such as a new WAV), from the next four bars on. It
-## is the same song and stays where it was.
+## is the same song and stays where it was. A saved song stays as it is.
 func rewrite() -> void:
 	objNextSong = null
-	if not _is_song_on():
+	if not _is_song_on() or objSong.bolWritten:
 		return
 	objRewrite = _compose(objSong.resStyle, intSongSeed)
 	if intJump >= objRewrite.arrOrder.size():
@@ -309,7 +347,7 @@ func rewrite() -> void:
 ## Writes a copy of a style to a new file beside it, with its WAVs, and with intKey and fltBpm if they are set. Its song numbers keep
 ## their tunes. Null if the name is empty or taken, or the folder cannot be written to, as in an exported game.
 func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
-	var strFile: String = strNewName.strip_edges().to_snake_case().validate_filename().replace(".", "_") + ".tres"
+	var strFile: String = _file_name(strNewName)
 	if strFile == ".tres" or ResourceLoader.exists(STR_STYLES + strFile) or ResourceLoader.exists(STR_FACTIONS + strFile):
 		return null
 	var resNew: NtStyle = resFrom.duplicate() as NtStyle
@@ -326,7 +364,25 @@ func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
 	return load(strPath) as NtStyle
 
 
-## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in. 0 waits for play().
+## Writes a song to a new file in songs/ under this name: the notes, order, key, tempo and instruments, with the sound of any WAVs. The swing, reverb and
+## ambience stay those of its style's file. Null if the name is empty or taken, or the folder cannot be written to, as in an exported game.
+func save_song(objFrom: NtSong, strNewName: String) -> NtSong:
+	var strFile: String = _file_name(strNewName)
+	if strFile == ".tres" or ResourceLoader.exists(STR_SONGS + strFile):
+		return null
+	var objNew: NtSong = objFrom.copy()
+	objNew.strTitle = strNewName.strip_edges()
+	DirAccess.make_dir_recursive_absolute(STR_SONGS)
+	if ResourceSaver.save(objNew, STR_SONGS + strFile) != OK:
+		return null
+	return load(STR_SONGS + strFile) as NtSong
+
+
+static func _file_name(strOf: String) -> String:
+	return strOf.strip_edges().to_snake_case().validate_filename().replace(".", "_") + ".tres"
+
+
+## The tune fades out and leaves the ambience alone for this many seconds, then a new one fades in, or the same one if it is a saved song that goes round. 0 waits for play().
 func rest(fltSeconds: float = 0.0) -> void:
 	bolOn = true
 	bolResting = true
@@ -340,6 +396,7 @@ func rest(fltSeconds: float = 0.0) -> void:
 		# Written now, so that it is ready by the end.
 		intWaitingSeed = hash([intSongSeed, "next"]) % 999999 + 1
 		resWaitingStyle = _any_style(intWaitingSeed)
+		objWaitingSong = objSong if objSong != null and objSong.bolRepeat else null
 	_fade_to(0.0, fltBreakFadeOut)
 
 
@@ -385,7 +442,7 @@ func row() -> int:
 
 ## Whether the song is to be cut short, as it belongs to an area the player has left.
 func _is_early() -> bool:
-	return intAreaBars > 0 and resArea != null and objSong.resStyle != resArea
+	return intAreaBars > 0 and not objSong.bolRepeat and resArea != null and objSong.resStyle != resArea
 
 
 ## Whether there is a song that is playing or about to, and not on its way out.
@@ -524,7 +581,8 @@ func _begin() -> void:
 	bolStarting = true
 	bolResume = false
 	intSongSeed = intWaitingSeed
-	objSong = _compose(resWaitingStyle, intSongSeed)
+	objSong = objWaitingSong if objWaitingSong != null else _compose(resWaitingStyle, intSongSeed)
+	objWaitingSong = null
 	objNextSong = null
 	_drop_cue()
 	intEntry = 0
@@ -716,17 +774,22 @@ func _plan_next() -> void:
 
 
 func _write_next() -> void:
+	if objSong.bolRepeat:
+		objNextSong = objSong
+		return
 	var intSeed: int = hash([intSongSeed, "next"]) % 999999 + 1
 	objNextSong = _compose(_any_style(intSeed), intSeed)
 
 
 func _change_song() -> void:
+	var bolRound: bool = objNextSong == objSong
 	objSong = objNextSong
 	objNextSong = null
 	intSongSeed = objSong.intSeed
 	intEntry = 0
 	_drop_cue()
-	_announce()
+	if not bolRound:
+		_announce()
 
 
 func _is_cued() -> bool:
@@ -760,14 +823,19 @@ func _take_cue() -> void:
 		objSong = objRewrite
 		bolTidy = true
 	_drop_cue()
-	_forget()
 	_plan_next()
+	_forget()
 
 
 ## Lets go of the sound of patterns that will not be heard again, unless the game jumps back to them: then they are made again.
 func _forget() -> void:
 	var dicNeeded: Dictionary[NtPattern, bool] = {}
 	for intOf: int in range(intEntry, objSong.arrOrder.size()):
+		for objPattern: NtPattern in objSong.arrOrder[intOf]:
+			if objPattern != null:
+				dicNeeded[objPattern] = true
+	# A song that goes round needs its start again.
+	for intOf: int in (mini(INT_MAKE_AHEAD, objSong.arrOrder.size()) if objNextSong == objSong else 0):
 		for objPattern: NtPattern in objSong.arrOrder[intOf]:
 			if objPattern != null:
 				dicNeeded[objPattern] = true

@@ -1,8 +1,8 @@
 extends Control
 ## Try the music out: pick a style and a song number, pause with the space bar, turn how much is going on up and down, change its mood, and walk
-## into another faction's area. Click a block of the song to jump there. The row under the tracker sets the key and the tempo, and
-## saves them as a new style. The bottom row is the ambience under the tune, and the tune's breaks. The button at the top right swaps all of it for
-## the SoundEditor, where WAVs take the place of a style's sounds.
+## into another faction's area. Click a block of the song to jump there. The row under the tracker sets the key and the tempo, saves them as a
+## new style, and saves songs to play again. The bottom row is the ambience under the tune, and the tune's breaks. The button at the top right
+## swaps all of it for the SoundEditor, where WAVs take the place of a style's sounds.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
@@ -19,6 +19,8 @@ extends Control
 @onready var nodBpm: SpinBox = $Column/Shape/Bpm
 @onready var nodNewName: LineEdit = $Column/Shape/NewName
 @onready var nodSave: Button = $Column/Shape/Save
+@onready var nodSaveSong: Button = $Column/Shape/SaveSong
+@onready var nodSongs: OptionButton = $Column/Shape/Songs
 @onready var nodSaved: Label = $Column/Shape/Saved
 @onready var nodEditor: SoundEditor = $Column/Editor
 @onready var nodSounds: Button = $Column/Player/Sounds
@@ -26,6 +28,7 @@ extends Control
 var arrChoices: Array[NtStyle] = []
 var arrAreas: Array[NtStyle] = []
 var arrAmbiences: Array[NtAmbience] = []
+var arrSongs: Array[NtSong] = []
 
 
 func _ready() -> void:
@@ -73,9 +76,13 @@ func _ready_shape() -> void:
 	nodAutoBpm.toggled.connect(func(_bolOn: bool) -> void: _set_bpm())
 	nodBpm.value_changed.connect(func(_fltValue: float) -> void: _set_bpm())
 	nodSave.pressed.connect(_save)
-	nodNewName.text_submitted.connect(func(_strText: String) -> void: _save())
+	nodSaveSong.pressed.connect(_save_song)
+	nodSongs.item_selected.connect(_play_saved)
+	arrSongs = NoiseTunes.all_songs()
+	_list_songs(0)
 	if not OS.has_feature("editor"):
 		nodSave.disabled = true
+		nodSaveSong.disabled = true
 		nodNewName.editable = false
 		nodSaved.text = "Saving works when the demo is run from Godot"
 
@@ -99,6 +106,11 @@ func _input(objEvent: InputEvent) -> void:
 
 func _process(_fltDelta: float) -> void:
 	nodPause.intIcon = PlayerButton.Icon.PAUSE if nodTunes.bolOn and not nodTunes.bolPaused else PlayerButton.Icon.PLAY
+	# A saved song has its own key and tempo.
+	var bolSaved: bool = nodTunes.bolOn and nodTunes.objSong != null and nodTunes.objSong.bolWritten
+	nodKey.disabled = bolSaved
+	nodAutoBpm.disabled = bolSaved
+	nodBpm.editable = not bolSaved and not nodAutoBpm.button_pressed
 	if nodAutoBpm.button_pressed and nodTunes.objSong != null:
 		nodBpm.set_value_no_signal(nodTunes.objSong.fltBpm)
 	if nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
@@ -109,8 +121,8 @@ func _process(_fltDelta: float) -> void:
 		nodTitle.text = "Making the sound..."
 	elif nodTunes.bolPlaying or nodTunes.bolStarting:
 		var objSong: NtSong = nodTunes.objSong
-		nodTitle.text = "%s   |   %s, song %d   |   %s, %d bpm   |   %s, %d of %d" % [objSong.strTitle, objSong.resStyle.strName, objSong.intSeed,
-			objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
+		var strFrom: String = "saved song" if objSong.bolWritten else "song %d" % objSong.intSeed
+		nodTitle.text = "%s   |   %s, %s   |   %s, %d bpm   |   %s, %d of %d" % [objSong.strTitle, objSong.resStyle.strName, strFrom, objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
 		if nodTunes.bolPaused:
 			nodTitle.text = "Paused   |   " + nodTitle.text
 	else:
@@ -133,6 +145,7 @@ func _play() -> void:
 
 ## The style and the number of what is playing now, which may be the next song by itself.
 func _show_song(objSong: NtSong) -> void:
+	nodSongs.selected = nodSongs.selected if objSong.bolWritten else 0
 	if arrChoices.has(objSong.resStyle):
 		nodStyles.selected = arrChoices.find(objSong.resStyle)
 	nodSeed.value = objSong.intSeed
@@ -147,7 +160,6 @@ func _set_key(intIndex: int) -> void:
 
 
 func _set_bpm() -> void:
-	nodBpm.editable = not nodAutoBpm.button_pressed
 	nodTunes.fltBpm = 0.0 if nodAutoBpm.button_pressed else nodBpm.value
 	nodTunes.rewrite()
 
@@ -162,6 +174,38 @@ func _save() -> void:
 	nodNewName.clear()
 	nodNewName.release_focus()
 	nodSaved.text = "Saved as %s, now in the style menu" % resNew.resource_path.get_file()
+
+
+## The first is no saved song.
+func _list_songs(intPicked: int) -> void:
+	nodSongs.clear()
+	nodSongs.add_item("Saved songs" if not arrSongs.is_empty() else "No saved songs yet")
+	for objSaved: NtSong in arrSongs:
+		nodSongs.add_item(objSaved.strTitle)
+	nodSongs.selected = intPicked
+	nodSongs.disabled = arrSongs.is_empty()
+
+
+func _play_saved(intIndex: int) -> void:
+	if intIndex > 0:
+		nodTunes.play_song(arrSongs[intIndex - 1], true, 0.4)
+	elif nodTunes.objSong != null and nodTunes.objSong.bolWritten:
+		_play()
+
+
+func _save_song() -> void:
+	if nodTunes.objSong == null:
+		nodSaved.text = "Play the song first"
+		return
+	var objNew: NtSong = nodTunes.save_song(nodTunes.objSong, nodNewName.text)
+	if objNew == null:
+		nodSaved.text = "Not saved: give it a name that no song has yet"
+		return
+	arrSongs.append(objNew)
+	_list_songs(nodSongs.selected)
+	nodNewName.clear()
+	nodNewName.release_focus()
+	nodSaved.text = "Saved as songs/%s" % objNew.resource_path.get_file()
 
 
 # ---------------------------------------------------------------- the sound editor
@@ -189,7 +233,7 @@ func _hear_new(resStyle: NtStyle, bolTuneNew: bool, bolAmbienceNew: bool) -> voi
 		nodArea.selected = intArea
 		_enter(intArea)
 	nodStyles.selected = arrChoices.find(resStyle)
-	if not nodTunes.bolOn or nodTunes.bolWaiting or nodTunes.bolResting or nodTunes.objSong.resStyle != resStyle:
+	if not nodTunes.bolOn or nodTunes.bolWaiting or nodTunes.bolResting or nodTunes.objSong.resStyle != resStyle or nodTunes.objSong.bolWritten:
 		_play()
 		return
 	nodTunes.bolPaused = false
