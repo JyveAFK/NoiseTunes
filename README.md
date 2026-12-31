@@ -25,6 +25,9 @@ In the demo you can also:
   one starts with the rate of the last. The lists are remembered as file paths in Godot's user data folder. What is picked belongs to the style
   until you close the demo, or for good with Save as style. A saved style holds the sounds themselves, so check you may share them
   before you commit the file.
+- **Listen to the ambience alone:** on that screen's Ambience page, "Generate and listen" makes just the ambience and plays it there, louder than
+  under a tune. Change a WAV or its stretch and press it again: the one before plays until the new one is made. "With tune" brings the
+  song in, with the ambience at its real level.
 
 Songs do not all start alike: some build up over eight bars, some kick straight in, and the Undead creep up on you. Some
 have a middle 8, some do not.
