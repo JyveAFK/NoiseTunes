@@ -94,6 +94,7 @@ func _ready_editor() -> void:
 	nodEditor.nodTunes = nodTunes
 	nodEditor.arrStyles = arrChoices
 	nodEditor.generated.connect(_hear_new)
+	nodEditor.listening.connect(_hear_ambience)
 	nodSounds.pressed.connect(func() -> void: _show_editor(not nodEditor.visible))
 	nodSongEditor.nodTunes = nodTunes
 	nodSongEditor.saved.connect(_add_song)
@@ -254,20 +255,47 @@ func _show_song_editor(bolOn: bool) -> void:
 ## A style has new sounds. Its song goes on with them from the next four bars, or starts if something else was playing.
 func _hear_new(resStyle: NtStyle, bolTuneNew: bool, bolAmbienceNew: bool) -> void:
 	if bolAmbienceNew:
-		nodAmbiences.selected = 0
-		nodTunes.play_ambience(null)
-	if nodTunes.resArea != null and nodTunes.resArea != resStyle:
-		# Another area's ambience and next song would take its place.
-		var intArea: int = arrAreas.find(resStyle) + 1
-		nodArea.selected = intArea
-		_enter(intArea)
-	nodStyles.selected = arrChoices.find(resStyle)
-	if not nodTunes.bolOn or nodTunes.bolWaiting or nodTunes.bolResting or nodTunes.objSong.resStyle != resStyle or nodTunes.objSong.bolWritten:
+		_free_ambience()
+	_leave_area(resStyle)
+	if not _is_on(resStyle):
+		nodStyles.selected = arrChoices.find(resStyle)
 		_play()
 		return
 	nodTunes.bolPaused = false
 	if bolTuneNew:
 		nodTunes.rewrite()
+
+
+## The editor plays a style's ambience by itself. A song of the style is on with it, waiting for its tune to be switched on.
+func _hear_ambience(resStyle: NtStyle) -> void:
+	_free_ambience()
+	_leave_area(resStyle)
+	if not _is_on(resStyle):
+		nodStyles.selected = arrChoices.find(resStyle)
+		_play()
+	elif nodTunes.bolPaused and not nodTunes.bolTune:
+		# From the start of these four bars later on, so that the tune is not heard for a moment now.
+		nodTunes.skip(0)
+	nodTunes.bolPaused = false
+
+
+## Back to the ambience that goes with the style or the area.
+func _free_ambience() -> void:
+	nodAmbiences.selected = 0
+	nodTunes.play_ambience(null)
+
+
+## Out of another style's area, as its ambience and next song would take this one's place.
+func _leave_area(resStyle: NtStyle) -> void:
+	if nodTunes.resArea != null and nodTunes.resArea != resStyle:
+		var intArea: int = arrAreas.find(resStyle) + 1
+		nodArea.selected = intArea
+		_enter(intArea)
+
+
+## Whether a made-up song of this style is on.
+func _is_on(resStyle: NtStyle) -> bool:
+	return nodTunes.bolOn and not nodTunes.bolWaiting and not nodTunes.bolResting and nodTunes.objSong.resStyle == resStyle and not nodTunes.objSong.bolWritten
 
 
 func _random() -> void:

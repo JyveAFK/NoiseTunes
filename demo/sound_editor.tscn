@@ -56,6 +56,26 @@ modulate = Color(1, 1, 1, 0.6)
 layout_mode = 2
 autowrap_mode = 3
 
+[node name="Listen" type="HBoxContainer" parent="Middle/Sounds"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Make" type="Button" parent="Middle/Sounds/Listen"]
+layout_mode = 2
+tooltip_text = "Makes just the ambience and plays it here, louder than it is under a tune"
+text = "Generate and listen"
+
+[node name="WithTune" type="CheckButton" parent="Middle/Sounds/Listen"]
+layout_mode = 2
+tooltip_text = "Plays the tune too, with the ambience as quiet as it is under one"
+text = "With tune"
+
+[node name="Stop" type="Button" parent="Middle/Sounds/Listen"]
+layout_mode = 2
+disabled = true
+text = "Stop"
+
 [node name="Scroll" type="ScrollContainer" parent="Middle/Sounds"]
 layout_mode = 2
 size_flags_vertical = 3
