@@ -11,6 +11,7 @@ extends Control
 @onready var nodSeed: SpinBox = $Column/Top/Seed
 @onready var nodTitle: Label = $Column/Player/Title
 @onready var nodPause: PlayerButton = $Column/Player/Pause
+@onready var nodStop: PlayerButton = $Column/Player/Stop
 @onready var nodArea: OptionButton = $Column/Top/Area
 @onready var nodAmbiences: OptionButton = $Column/Under/Ambience
 @onready var nodAreaBars: SpinBox = $Column/Top/AreaBars
@@ -93,7 +94,9 @@ func _ready_shape() -> void:
 func _ready_editor() -> void:
 	nodEditor.nodTunes = nodTunes
 	nodEditor.arrStyles = arrChoices
-	nodEditor.generated.connect(_hear_new)
+	nodEditor.tune_wanted.connect(_hear_tune)
+	nodEditor.nodInclude.toggled.connect($Column/Under/AmbienceOn.set_pressed_no_signal)
+	nodStop.pressed.connect(_stop)
 	nodEditor.listening.connect(_hear_ambience)
 	nodSounds.pressed.connect(func() -> void: _show_editor(not nodEditor.visible))
 	nodSongEditor.nodTunes = nodTunes
@@ -112,7 +115,11 @@ func _input(objEvent: InputEvent) -> void:
 
 
 func _process(_fltDelta: float) -> void:
-	nodPause.intIcon = PlayerButton.Icon.PAUSE if nodTunes.bolOn and not nodTunes.bolPaused else PlayerButton.Icon.PLAY
+	var bolGoing: bool = nodEditor.is_tune_playing() if nodEditor.visible else nodTunes.bolOn and not nodTunes.bolPaused
+	nodPause.intIcon = PlayerButton.Icon.PAUSE if bolGoing else PlayerButton.Icon.PLAY
+	nodStop.disabled = not nodTunes.bolOn or nodEditor.is_listening()
+	$Column/Player/Rewind.disabled = nodEditor.is_listening()
+	$Column/Player/Forward.disabled = nodEditor.is_listening()
 	# A saved song has its own key and tempo.
 	var bolSaved: bool = nodTunes.bolOn and nodTunes.objSong != null and nodTunes.objSong.bolWritten
 	nodKey.disabled = bolSaved
@@ -120,7 +127,9 @@ func _process(_fltDelta: float) -> void:
 	nodBpm.editable = not bolSaved and not nodAutoBpm.button_pressed
 	if nodAutoBpm.button_pressed and nodTunes.objSong != null:
 		nodBpm.set_value_no_signal(nodTunes.objSong.fltBpm)
-	if nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
+	if nodEditor.is_listening():
+		nodTitle.text = "Only the ambience of %s" % nodEditor.objListening.resStyle.strName
+	elif nodTunes.bolOn and not nodTunes.bolTune and not nodTunes.bolPlaying:
 		nodTitle.text = _ambience_title()
 	elif nodTunes.bolResting and not nodTunes.bolPlaying:
 		nodTitle.text = "The tune is having a break: %d seconds left" % ceili(nodTunes.fltRestLeft)
@@ -139,7 +148,9 @@ func _process(_fltDelta: float) -> void:
 
 ## Pauses, goes on from there, or starts a song if there is none.
 func _pause() -> void:
-	if nodTunes.bolOn:
+	if nodEditor.visible and not nodEditor.is_tune_playing():
+		nodEditor.play_tune()
+	elif nodTunes.bolOn:
 		nodTunes.bolPaused = not nodTunes.bolPaused
 	elif nodSongEditor.visible:
 		nodSongEditor.play()
@@ -236,6 +247,7 @@ func _show_editor(bolOn: bool) -> void:
 	_swap_rows(bolOn)
 	nodSounds.text = "Back to the player" if bolOn else "Sounds and ambience"
 	nodNotes.visible = not bolOn
+	nodStop.visible = bolOn
 	if bolOn:
 		nodEditor.open(arrChoices[nodStyles.selected])
 	else:
@@ -252,28 +264,39 @@ func _show_song_editor(bolOn: bool) -> void:
 		nodSongEditor.close()
 
 
-## A style has new sounds. Its song goes on with them from the next four bars, or starts if something else was playing.
-func _hear_new(resStyle: NtStyle, bolTuneNew: bool, bolAmbienceNew: bool) -> void:
-	if bolAmbienceNew:
+## The editor plays the tune of a style. New sounds are heard at once, from the start of the four bars it was in.
+func _hear_tune(resStyle: NtStyle, bolNew: bool) -> void:
+	nodTunes.bolTune = true
+	$Column/Under/TuneOn.set_pressed_no_signal(true)
+	if resStyle.resAmbience != null:
 		_free_ambience()
 	_leave_area(resStyle)
 	if not _is_on(resStyle):
 		nodStyles.selected = arrChoices.find(resStyle)
 		_play()
 		return
-	nodTunes.bolPaused = false
-	if bolTuneNew:
+	if bolNew:
+		# Asked for before the rewrite too: without a place to go to, a song in its last four bars would keep its old sounds.
+		nodTunes.jump_to(nodTunes.intEntry)
 		nodTunes.rewrite()
+		nodTunes.jump_to(nodTunes.intEntry, true)
+	nodTunes.bolPaused = false
 
 
-## The editor plays a style's ambience by itself. A song of the style is on with it, waiting for its tune to be switched on.
+## Fades out the tune, and the ambience under it as fast.
+func _stop() -> void:
+	nodTunes.stop()
+	nodTunes.bolSwitched = true
+
+
+## The editor plays a style's ambience by itself. A song of the style is on with it, for its key, but not heard.
 func _hear_ambience(resStyle: NtStyle) -> void:
 	_free_ambience()
 	_leave_area(resStyle)
 	if not _is_on(resStyle):
 		nodStyles.selected = arrChoices.find(resStyle)
 		_play()
-	elif nodTunes.bolPaused and not nodTunes.bolTune:
+	elif nodTunes.bolPaused:
 		# From the start of these four bars later on, so that the tune is not heard for a moment now.
 		nodTunes.skip(0)
 	nodTunes.bolPaused = false

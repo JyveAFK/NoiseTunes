@@ -13,6 +13,8 @@ var arrPicked: Array[Array] = []
 var arrOwn: Array[Array] = []
 ## By type, the marks of what the style plays now.
 var pckDone: PackedStringArray = PackedStringArray()
+## The ambience that was last made for it, ready to play. It stays the one before while a new one is being made.
+var objMade: NtAmbienceJob
 
 
 func _init(resNewStyle: NtStyle, resNewGenerated: NtAmbience) -> void:

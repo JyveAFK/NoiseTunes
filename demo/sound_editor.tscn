@@ -19,6 +19,11 @@ text = "Sounds for"
 custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 
+[node name="Include" type="CheckBox" parent="Top"]
+layout_mode = 2
+tooltip_text = "Plays the ambience under the tune, as quiet as it is in a game"
+text = "Include ambience"
+
 [node name="Middle" type="HBoxContainer" parent="."]
 layout_mode = 2
 size_flags_vertical = 3
@@ -63,18 +68,24 @@ theme_override_constants/separation = 12
 
 [node name="Make" type="Button" parent="Middle/Sounds/Listen"]
 layout_mode = 2
-tooltip_text = "Makes just the ambience and plays it here, louder than it is under a tune"
-text = "Generate and listen"
+tooltip_text = "Makes the ambience from what is picked, without playing it"
+text = "Generate"
 
-[node name="WithTune" type="CheckButton" parent="Middle/Sounds/Listen"]
+[node name="Play" type="Button" parent="Middle/Sounds/Listen"]
+custom_minimum_size = Vector2(70, 0)
 layout_mode = 2
-tooltip_text = "Plays the tune too, with the ambience as quiet as it is under one"
-text = "With tune"
+tooltip_text = "Plays the ambience alone, louder than it is under a tune"
+disabled = true
+text = "Play"
 
 [node name="Stop" type="Button" parent="Middle/Sounds/Listen"]
+custom_minimum_size = Vector2(70, 0)
 layout_mode = 2
 disabled = true
 text = "Stop"
+
+[node name="State" type="Label" parent="Middle/Sounds/Listen"]
+layout_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Middle/Sounds"]
 layout_mode = 2
@@ -85,19 +96,8 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Bottom" type="HBoxContainer" parent="."]
+[node name="Status" type="Label" parent="."]
 layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="Generate" type="Button" parent="Bottom"]
-custom_minimum_size = Vector2(320, 44)
-layout_mode = 2
-tooltip_text = "Plays the style with everything picked here"
-text = "Generate"
-
-[node name="Status" type="Label" parent="Bottom"]
-layout_mode = 2
-size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
 
