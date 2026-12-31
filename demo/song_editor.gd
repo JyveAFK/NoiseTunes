@@ -17,6 +17,7 @@ const INT_OCTAVES: Array[int] = [4, 2, 4, 4, 4]
 @onready var nodRemove: Button = $Blocks/Remove
 @onready var nodLoop: CheckBox = $Blocks/Loop
 @onready var nodOctave: SpinBox = $Notes/Octave
+@onready var nodStepOn: CheckBox = $Notes/StepOn
 @onready var nodStep: SpinBox = $Notes/Step
 @onready var nodVolume: SpinBox = $Notes/Volume
 @onready var nodPaste: Button = $Notes/Paste
@@ -53,6 +54,8 @@ func _ready() -> void:
 	nodBlockName.focus_exited.connect(func() -> void: objDraft.rename_block(intBlock, nodBlockName.text))
 	nodLoop.toggled.connect(_set_loop)
 	nodGrid.typed.connect(_type)
+	nodGrid.tried.connect(_hear)
+	nodStepOn.toggled.connect(func(bolOn: bool) -> void: nodStep.editable = bolOn)
 	nodGrid.erased.connect(func() -> void: objDraft.clear_cells(intBlock, nodGrid.selection()))
 	nodGrid.pointed.connect(_show_cell)
 	nodOctave.value_changed.connect(func(fltValue: float) -> void: arrOctaves[_column().intPart] = int(fltValue))
@@ -273,17 +276,20 @@ func _move(intFrom: int, intTo: int) -> void:
 
 # ---------------------------------------------------------------- notes
 
+## Plays a key of the piano on the instrument the cursor is on, at the volume of the box. Returns its note.
+func _hear(intKey: int) -> int:
+	var intNote: int = mini(intKey + (int(nodOctave.value) + 1) * 12, SongDraft.INT_HIGHEST)
+	nodPreview.strike(_column().objChannel, intNote, nodVolume.value / float(INT_LOUDEST))
+	return intNote
+
+
 func _type(intKey: int) -> void:
 	strMessage = ""
-	var objColumn: SongDraft.Column = _column()
 	var vc2At: Vector2i = nodGrid.vc2Cursor
 	var fltVolume: float = nodVolume.value / float(INT_LOUDEST)
-	var intNote: int = intKey
-	if intKey != NtChannel.INT_OFF:
-		intNote = mini(intKey + (int(nodOctave.value) + 1) * 12, SongDraft.INT_HIGHEST)
-		nodPreview.strike(objColumn.objChannel, intNote, fltVolume)
+	var intNote: int = intKey if intKey == NtChannel.INT_OFF else _hear(intKey)
 	objDraft.put_note(intBlock, vc2At.y, vc2At.x, intNote, fltVolume)
-	nodGrid.go(vc2At + Vector2i.DOWN * int(nodStep.value))
+	nodGrid.go(vc2At + Vector2i.DOWN * (int(nodStep.value) if nodStepOn.button_pressed else 0))
 
 
 func _copy() -> void:

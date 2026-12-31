@@ -4,6 +4,8 @@ extends Control
 ## lower octave on Z to M and the upper one on Q to U. It only shows and asks; SongEditor makes the changes.
 
 signal typed(intNote: int)
+## The same with shift held: only to be heard.
+signal tried(intNote: int)
 signal erased
 ## The cursor or the selection is somewhere else.
 signal pointed
@@ -132,7 +134,12 @@ func _press(objKey: InputEventKey) -> bool:
 			var intPlace: Key = objKey.physical_keycode if objKey.physical_keycode != KEY_NONE else objKey.keycode
 			if intPlace != KEY_1 and not DIC_PIANO.has(intPlace):
 				return false
-			if not objKey.echo:
+			if objKey.echo:
+				return true
+			if objKey.shift_pressed:
+				if intPlace != KEY_1:
+					tried.emit(DIC_PIANO[intPlace])
+			else:
 				typed.emit(NtChannel.INT_OFF if intPlace == KEY_1 else DIC_PIANO[intPlace])
 	return true
 
