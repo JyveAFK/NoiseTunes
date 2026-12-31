@@ -17,6 +17,7 @@ signal song_started(objNewSong: NtSong)
 
 const STR_STYLES: String = "res://addons/noise_tunes/styles/"
 const STR_FACTIONS: String = "res://addons/noise_tunes/styles/factions/"
+const STR_TRAIN: String = "res://addons/noise_tunes/styles/train/"
 const STR_AMBIENCES: String = "res://addons/noise_tunes/ambiences/"
 const STR_SONGS: String = "res://addons/noise_tunes/songs/"
 const STR_BUS: String = "Tunes"
@@ -28,6 +29,8 @@ const FLT_LEVEL_DB: float = -2.0
 ## The intensity at which each part (NtSong.Part) comes in, and is fully there.
 const VC2_PART_IN: Array[Vector2] = [Vector2(0.4, 0.55), Vector2(0.2, 0.35), Vector2(-1.0, 0.0), Vector2(0.05, 0.2), Vector2(0.6, 0.8)]
 const INT_BLOCK: int = 2048
+## Made-up songs are numbered from 1 to this.
+const INT_NUMBERS: int = 999999
 ## The shortest fade from a song to a changed version of it, frames.
 const INT_SWAP: int = 256
 ## How fast the mix follows the gloom and the calm, a second: a gust of rain is not heard, a shower is.
@@ -230,6 +233,17 @@ static func faction_styles() -> Array[NtStyle]:
 	return _styles_in(STR_FACTIONS)
 
 
+## The styles in styles/train/, for a train journey through the snow. Not picked unless you ask for them either.
+static func train_styles() -> Array[NtStyle]:
+	return _styles_in(STR_TRAIN)
+
+
+## The song number that belongs to a name, always the same one: a tune for each station, shop or person without keeping a list. Play
+## it with play(resStyle, NoiseTunes.number_of("Snowbrook Halt")). It is one that also fits the demo's song number box.
+static func number_of(strText: String) -> int:
+	return 1 + hash(strText) % INT_NUMBERS
+
+
 ## The ambiences in ambiences/, by name.
 static func all_ambiences() -> Array[NtAmbience]:
 	var arrOut: Array[NtAmbience] = []
@@ -260,7 +274,7 @@ static func all_songs() -> Array[NtSong]:
 ## style it picks one (the area's, in an area), and with no seed (0) too.
 func play(resStyle: NtStyle = null, intSeed: int = 0, fltFadeOut: float = 1.5) -> void:
 	_end_pause()
-	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, 999999)
+	intWaitingSeed = intSeed if intSeed != 0 else objDice.randi_range(1, INT_NUMBERS)
 	resWaitingStyle = resStyle if resStyle != null else _any_style(intWaitingSeed)
 	objWaitingSong = null
 	_wait_for_it(fltFadeOut)
@@ -391,8 +405,14 @@ func rewrite() -> void:
 ## their tunes. Null if the name is empty or taken, or the folder cannot be written to, as in an exported game.
 func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
 	var strFile: String = _file_name(strNewName)
-	if strFile == ".tres" or ResourceLoader.exists(STR_STYLES + strFile) or ResourceLoader.exists(STR_FACTIONS + strFile):
+	if strFile == ".tres":
 		return null
+	var strPath: String = STR_STYLES + strFile
+	for strFolder: String in [STR_STYLES, STR_FACTIONS, STR_TRAIN]:
+		if ResourceLoader.exists(strFolder + strFile):
+			return null
+		if resFrom.resource_path.get_base_dir() + "/" == strFolder:
+			strPath = strFolder + strFile
 	var resNew: NtStyle = resFrom.duplicate() as NtStyle
 	resNew.dicWavs = resFrom.dicWavs.duplicate()
 	resNew.strName = strNewName.strip_edges()
@@ -401,7 +421,6 @@ func save_style(resFrom: NtStyle, strNewName: String) -> NtStyle:
 		resNew.intKey = intKey
 	if fltBpm > 0.0:
 		resNew.vc2Bpm = Vector2.ONE * clampf(fltBpm, NtComposer.VC2_BPM.x, NtComposer.VC2_BPM.y)
-	var strPath: String = (STR_FACTIONS if resFrom.resource_path.begins_with(STR_FACTIONS) else STR_STYLES) + strFile
 	if ResourceSaver.save(resNew, strPath) != OK:
 		return null
 	return load(strPath) as NtStyle
