@@ -149,11 +149,21 @@ editable = false
 [node name="NewName" type="LineEdit" parent="Column/Shape"]
 layout_mode = 2
 custom_minimum_size = Vector2(200, 0)
-placeholder_text = "Name of a new style"
+placeholder_text = "Name to save it under"
 
 [node name="Save" type="Button" parent="Column/Shape"]
 layout_mode = 2
 text = "Save as style"
+
+[node name="SaveSong" type="Button" parent="Column/Shape"]
+layout_mode = 2
+tooltip_text = "Keeps every note of the song that is playing, in a file of its own"
+text = "Save song"
+
+[node name="Songs" type="OptionButton" parent="Column/Shape"]
+custom_minimum_size = Vector2(170, 0)
+layout_mode = 2
+tooltip_text = "A saved song goes round until you play something else"
 
 [node name="Saved" type="Label" parent="Column/Shape"]
 layout_mode = 2
