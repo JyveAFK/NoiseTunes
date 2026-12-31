@@ -12,6 +12,8 @@ const FLT_MOOD: float = 0.4
 ## The lowest note a key is put on, in the bass's octave, and the slowest and fastest tempo that can be asked for.
 const INT_LOWEST: int = 33
 const VC2_BPM: Vector2 = Vector2(40.0, 240.0)
+## Where each of arrDrums sits, left to right.
+const FLT_DRUM_PANS: Array[float] = [0.0, 0.0, 0.25, 0.3, -0.15, -0.3, -0.25]
 const STR_BELOW: String = "abcdefg"
 const STR_KEYS: Array[String] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 const STR_FIRST: Array[String] = ["Neon", "Chrome", "Midnight", "Rain", "Static", "Ghost", "Black", "Electric", "Hollow", "Velvet", "Cobalt",
@@ -56,6 +58,31 @@ class Motif:
 static func compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float = 0.0, fltCalm: float = 0.0, intKey: int = -1, fltBpm: float = 0.0) -> NtSong:
 	var objComposer: NtComposer = NtComposer.new()
 	return objComposer._compose(resNewStyle, intSeed, fltGloom, fltCalm, intKey, fltBpm)
+
+
+## Four empty bars with every channel a song of this style and number can have: its instruments, and their place in the mix. For writing songs by hand.
+static func blank_entry(resOf: NtStyle, intSeed: int) -> Array[NtPattern]:
+	var objComposer: NtComposer = NtComposer.new()
+	objComposer._compose(resOf, intSeed, 0.0, 0.0, -1, 0.0)
+	return objComposer._blank()
+
+
+func _blank() -> Array[NtPattern]:
+	var arrOut: Array[NtPattern] = [NtPattern.new(), NtPattern.new(), NtPattern.new(), NtPattern.new(), NtPattern.new()]
+	for intDrum: int in arrDrums.size():
+		if arrDrums[intDrum] != null:
+			arrOut[NtSong.Part.DRUMS].arrChannels.append(_drum_channel(intDrum))
+	if resBass != null:
+		arrOut[NtSong.Part.BASS] = _bass("V", "V")
+	if resPad != null:
+		arrOut[NtSong.Part.PAD] = _pad("V", "V")
+	if resArp != null:
+		arrOut[NtSong.Part.ARP] = _arp("V", "V")
+	if resLead != null:
+		arrOut[NtSong.Part.LEAD] = _lead("V", true, true)
+	for objPattern: NtPattern in arrOut:
+		objPattern.clear()
+	return arrOut
 
 
 func _compose(resNewStyle: NtStyle, intSeed: int, fltGloom: float, fltCalm: float, intKey: int, fltBpm: float) -> NtSong:
@@ -243,16 +270,21 @@ func _voicing(intChord: int, intLowest: int) -> PackedInt32Array:
 
 # ---------------------------------------------------------------- the parts
 
+func _drum_channel(intDrum: int) -> NtChannel:
+	var fltGain: float = arrDrums[intDrum].fltGain * db_to_linear(resStyle.fltDrumsDb)
+	var objChannel: NtChannel = NtChannel.new(arrDrums[intDrum], INT_ROWS, FLT_DRUM_PANS[intDrum], fltGain)
+	objChannel.intSlot = NtStyle.Slot.KICK + intDrum
+	return objChannel
+
+
 func _drums(strKind: String, bolFirst: bool, bolLast: bool) -> NtPattern:
 	var objPattern: NtPattern = NtPattern.new()
 	var pckLines: PackedStringArray = dicDrums[strKind].split("|")
-	var arrPans: Array[float] = [0.0, 0.0, 0.25, 0.3, -0.15, -0.3, -0.25]
 	var pckFill: PackedStringArray = STR_FILLS[objDice.randi() % STR_FILLS.size()].split("|")
 	for intDrum: int in arrDrums.size():
 		if arrDrums[intDrum] == null:
 			continue
-		var objChannel: NtChannel = NtChannel.new(arrDrums[intDrum], INT_ROWS, arrPans[intDrum], arrDrums[intDrum].fltGain * db_to_linear(resStyle.fltDrumsDb))
-		objChannel.intSlot = NtStyle.Slot.KICK + intDrum
+		var objChannel: NtChannel = _drum_channel(intDrum)
 		var strLine: String = pckLines[intDrum] if intDrum < pckLines.size() else ""
 		for intRow: int in INT_ROWS:
 			var intStep: int = intRow % INT_BAR

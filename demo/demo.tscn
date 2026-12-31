@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://demo/song_strip.gd" id="4"]
 [ext_resource type="Script" path="res://demo/player_button.gd" id="5"]
 [ext_resource type="PackedScene" path="res://demo/sound_editor.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://demo/song_editor.tscn" id="7"]
 
 [node name="Demo" type="Control"]
 layout_mode = 3
@@ -100,6 +101,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
+
+[node name="Notes" type="Button" parent="Column/Player"]
+layout_mode = 2
+tooltip_text = "Change the notes of the song that is playing, or write one"
+text = "Edit song"
 
 [node name="Sounds" type="Button" parent="Column/Player"]
 layout_mode = 2
@@ -271,5 +277,9 @@ layout_mode = 2
 text = "20 second break"
 
 [node name="Editor" parent="Column" instance=ExtResource("6")]
+visible = false
+layout_mode = 2
+
+[node name="SongEditor" parent="Column" instance=ExtResource("7")]
 visible = false
 layout_mode = 2

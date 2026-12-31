@@ -74,15 +74,19 @@ func copy() -> NtChannel:
 
 ## Fills it with another channel's notes, so many rows later.
 func echo(objFrom: NtChannel, intRows: int) -> void:
-	pckNotes.fill(INT_EMPTY)
-	pckVolumes.fill(0.0)
-	pckFx.fill(Fx.NONE)
-	pckValues.fill(0)
+	clear()
 	for intRow: int in range(intRows, pckNotes.size()):
 		pckNotes[intRow] = objFrom.pckNotes[intRow - intRows]
 		pckVolumes[intRow] = objFrom.pckVolumes[intRow - intRows]
 		pckFx[intRow] = objFrom.pckFx[intRow - intRows]
 		pckValues[intRow] = objFrom.pckValues[intRow - intRows]
+
+
+func clear() -> void:
+	pckNotes.fill(INT_EMPTY)
+	pckVolumes.fill(0.0)
+	pckFx.fill(Fx.NONE)
+	pckValues.fill(0)
 
 
 func is_empty() -> bool:

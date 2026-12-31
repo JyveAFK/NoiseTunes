@@ -2,7 +2,8 @@ extends Control
 ## Try the music out: pick a style and a song number, pause with the space bar, turn how much is going on up and down, change its mood, and walk
 ## into another faction's area. Click a block of the song to jump there. The row under the tracker sets the key and the tempo, saves them as a
 ## new style, and saves songs to play again. The bottom row is the ambience under the tune, and the tune's breaks. The button at the top right
-## swaps all of it for the SoundEditor, where WAVs take the place of a style's sounds.
+## swaps all of it for the SoundEditor, where WAVs take the place of a style's sounds, and the one beside it for the SongEditor, where
+## the notes can be changed.
 
 @onready var nodTunes: NoiseTunes = $NoiseTunes
 @onready var nodView: TrackerView = $Column/Tracker
@@ -24,6 +25,8 @@ extends Control
 @onready var nodSaved: Label = $Column/Shape/Saved
 @onready var nodEditor: SoundEditor = $Column/Editor
 @onready var nodSounds: Button = $Column/Player/Sounds
+@onready var nodSongEditor: SongEditor = $Column/SongEditor
+@onready var nodNotes: Button = $Column/Player/Notes
 
 var arrChoices: Array[NtStyle] = []
 var arrAreas: Array[NtStyle] = []
@@ -92,12 +95,15 @@ func _ready_editor() -> void:
 	nodEditor.arrStyles = arrChoices
 	nodEditor.generated.connect(_hear_new)
 	nodSounds.pressed.connect(func() -> void: _show_editor(not nodEditor.visible))
+	nodSongEditor.nodTunes = nodTunes
+	nodSongEditor.saved.connect(_add_song)
+	nodNotes.pressed.connect(func() -> void: _show_song_editor(not nodSongEditor.visible))
 
 
-## The space bar, before it can press whichever button was clicked last. In the name box it is a space.
+## The space bar, before it can press whichever button was clicked last. In a name it is a space.
 func _input(objEvent: InputEvent) -> void:
 	var objKey: InputEventKey = objEvent as InputEventKey
-	if objKey == null or objKey.keycode != KEY_SPACE or nodNewName.has_focus():
+	if objKey == null or objKey.keycode != KEY_SPACE or nodNewName.has_focus() or nodSongEditor.is_typing():
 		return
 	if objKey.pressed and not objKey.echo:
 		_pause()
@@ -122,7 +128,8 @@ func _process(_fltDelta: float) -> void:
 	elif nodTunes.bolPlaying or nodTunes.bolStarting:
 		var objSong: NtSong = nodTunes.objSong
 		var strFrom: String = "saved song" if objSong.bolWritten else "song %d" % objSong.intSeed
-		nodTitle.text = "%s   |   %s, %s   |   %s, %d bpm   |   %s, %d of %d" % [objSong.strTitle, objSong.resStyle.strName, strFrom, objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
+		nodTitle.text = "%s   |   %s, %s   |   %s, %d bpm   |   %s, %d of %d" % ["Untitled" if objSong.strTitle.is_empty() else objSong.strTitle, objSong.resStyle.strName, strFrom,
+			objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
 		if nodTunes.bolPaused:
 			nodTitle.text = "Paused   |   " + nodTitle.text
 	else:
@@ -133,6 +140,8 @@ func _process(_fltDelta: float) -> void:
 func _pause() -> void:
 	if nodTunes.bolOn:
 		nodTunes.bolPaused = not nodTunes.bolPaused
+	elif nodSongEditor.visible:
+		nodSongEditor.play()
 	else:
 		_play()
 
@@ -186,6 +195,12 @@ func _list_songs(intPicked: int) -> void:
 	nodSongs.disabled = arrSongs.is_empty()
 
 
+func _add_song(objNew: NtSong) -> void:
+	if not arrSongs.has(objNew):
+		arrSongs.append(objNew)
+	_list_songs(nodSongs.selected)
+
+
 func _play_saved(intIndex: int) -> void:
 	if intIndex > 0:
 		nodTunes.play_song(arrSongs[intIndex - 1], true, 0.4)
@@ -201,8 +216,7 @@ func _save_song() -> void:
 	if objNew == null:
 		nodSaved.text = "Not saved: give it a name that no song has yet"
 		return
-	arrSongs.append(objNew)
-	_list_songs(nodSongs.selected)
+	_add_song(objNew)
 	nodNewName.clear()
 	nodNewName.release_focus()
 	nodSaved.text = "Saved as songs/%s" % objNew.resource_path.get_file()
@@ -210,16 +224,31 @@ func _save_song() -> void:
 
 # ---------------------------------------------------------------- the sound editor
 
-## Swaps everything but the player's own row for the editor, or back.
-func _show_editor(bolOn: bool) -> void:
+## Swaps everything but the player's own row for one of the editors, or back.
+func _swap_rows(bolOn: bool) -> void:
 	for nodRow: Control in $Column.get_children():
-		if nodRow != nodEditor and nodRow != $Column/Player:
+		if nodRow != nodEditor and nodRow != nodSongEditor and nodRow != $Column/Player:
 			nodRow.visible = not bolOn
+
+
+func _show_editor(bolOn: bool) -> void:
+	_swap_rows(bolOn)
 	nodSounds.text = "Back to the player" if bolOn else "Sounds and ambience"
+	nodNotes.visible = not bolOn
 	if bolOn:
 		nodEditor.open(arrChoices[nodStyles.selected])
 	else:
 		nodEditor.close()
+
+
+func _show_song_editor(bolOn: bool) -> void:
+	_swap_rows(bolOn)
+	nodNotes.text = "Back to the player" if bolOn else "Edit song"
+	nodSounds.visible = not bolOn
+	if bolOn:
+		nodSongEditor.open(func() -> NtSong: return NtComposer.compose(arrChoices[nodStyles.selected], maxi(int(nodSeed.value), 1)))
+	else:
+		nodSongEditor.close()
 
 
 ## A style has new sounds. Its song goes on with them from the next four bars, or starts if something else was playing.

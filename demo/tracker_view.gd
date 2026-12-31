@@ -46,14 +46,14 @@ func _draw() -> void:
 				if fltY < FLT_LINE * 2.0:
 					continue
 				var intNote: int = objChannel.pckNotes[intShown]
-				draw_string(fntHere, Vector2(fltX, fltY), _cell(objChannel, intShown), HORIZONTAL_ALIGNMENT_LEFT, -1.0, INT_FONT,
+				draw_string(fntHere, Vector2(fltX, fltY), cell(objChannel, intShown), HORIZONTAL_ALIGNMENT_LEFT, -1.0, INT_FONT,
 					Color(colPart, 1.0 if intNote >= 0 else 0.25))
 			fltX += FLT_COLUMN
 		fltX += 10.0
 
 
 ## A note, its octave and its effect: "A#4 037".
-func _cell(objChannel: NtChannel, intRow: int) -> String:
+static func cell(objChannel: NtChannel, intRow: int) -> String:
 	var intNote: int = objChannel.pckNotes[intRow]
 	var strOut: String = "---"
 	if intNote == NtChannel.INT_OFF:
