@@ -49,6 +49,21 @@ const INT_AHEAD: int = 4
 ## Sound is made for this many entries ahead, no more, as it takes some 2.5 MB for each part.
 const INT_MAKE_AHEAD: int = 6
 
+## Somewhere in a song: an entry of its arrOrder and a row of that.
+class Place:
+	var objSong: NtSong
+	var intEntry: int = 0
+	var intRow: int = 0
+
+
+## A stretch of a song that the players were handed: from which frame of the entry, and how many frames they had been handed before it.
+class Handed:
+	var objSong: NtSong
+	var intEntry: int = 0
+	var intFrom: int = 0
+	var intStart: int = 0
+
+
 ## The styles to pick from. Empty: all that come with it.
 @export var arrStyles: Array[NtStyle] = []
 @export var bolAutoplay: bool = false
@@ -131,9 +146,12 @@ var intSongSeed: int = 1
 var intAt: int = 0
 var bolPlaying: bool = false
 var bolStarting: bool = false
-## The entry before this one, which is still heard for a moment, and how many frames the players hold.
-var intEntryBefore: int = 0
+## How many frames the players hold, how many they were handed since they started, and how many the sound card is behind.
 var intHolds: int = 0
+var intHanded: int = 0
+var intLate: int = 0
+## What they were handed last, oldest first: four bars each, or what was played of them.
+var arrHanded: Array[Handed] = []
 var arrPlayers: Array[AudioStreamPlayer] = []
 var arrBacks: Array[AudioStreamGeneratorPlayback] = []
 ## What rings on from the four bars before, per part.
@@ -521,24 +539,43 @@ func stop(fltFadeOut: float = 1.5) -> void:
 	_fade_to(0.0, fltFadeOut)
 
 
-## The row being heard now, 0 to 63, for lights or a tracker's screen.
+## The row at which sound is handed over, 0 to 63. That is ahead of what is heard, by fltBuffer or more: place() is for lights or a tracker's screen.
 func row() -> int:
-	if objSong == null:
-		return 0
-	return clampi(int(float(intAt) / float(objSong.row_frame(NtPattern.INT_ROWS, float(intRate))) * float(NtPattern.INT_ROWS)), 0, NtPattern.INT_ROWS - 1)
+	return _row_at(objSong, intAt) if objSong != null else 0
 
 
-## The entry (x) and row (y) that come out of the speakers now. row() is where the sound is handed over, up to fltBuffer ahead of it.
+## The entry (x) and row (y) that go to the sound card now, in the song that place() tells. What it plays is a little later still.
 func heard() -> Vector2i:
-	if objSong == null or arrBacks.is_empty():
-		return Vector2i(intEntry, row())
-	var intLength: int = objSong.row_frame(NtPattern.INT_ROWS, float(intRate))
-	var intFrame: int = intAt - (intHolds - arrBacks[0].get_frames_available())
-	var intOf: int = intEntry
-	if intFrame < 0:
-		intOf = mini(intEntryBefore, objSong.arrOrder.size() - 1)
-		intFrame = maxi(intFrame + intLength, 0)
-	return Vector2i(intOf, mini(floori(float(intFrame) / float(intLength) * float(NtPattern.INT_ROWS)), NtPattern.INT_ROWS - 1))
+	var objNow: Place = _place_at(0)
+	return Vector2i(objNow.intEntry, objNow.intRow)
+
+
+## The song, the entry and the row that come out of the speakers now, for lights or a tracker's screen.
+func place() -> Place:
+	return _place_at(intLate)
+
+
+## What is heard once the sound card is this many frames behind what it was given.
+func _place_at(intBehind: int) -> Place:
+	var objOut: Place = Place.new()
+	if arrHanded.is_empty() or arrBacks.is_empty():
+		objOut.objSong = objSong
+		objOut.intEntry = intEntry
+		objOut.intRow = row()
+		return objOut
+	var intFrame: int = intHanded - (intHolds - arrBacks[0].get_frames_available()) - intBehind
+	var objFound: Handed = arrHanded[0]
+	for objPart: Handed in arrHanded:
+		if objPart.intStart <= intFrame:
+			objFound = objPart
+	objOut.objSong = objFound.objSong
+	objOut.intEntry = objFound.intEntry
+	objOut.intRow = _row_at(objFound.objSong, objFound.intFrom + maxi(intFrame - objFound.intStart, 0))
+	return objOut
+
+
+func _row_at(objOf: NtSong, intFrame: int) -> int:
+	return clampi(int(float(intFrame) / float(objOf.row_frame(NtPattern.INT_ROWS, float(intRate))) * float(NtPattern.INT_ROWS)), 0, NtPattern.INT_ROWS - 1)
 
 
 ## Whether the song is to be cut short, as it belongs to an area the player has left.
@@ -688,7 +725,6 @@ func _begin() -> void:
 	objNextSong = null
 	intPrepared = -1
 	_drop_cue()
-	intEntryBefore = intEntry
 	intAt = 0
 	_fade_to(1.0, 0.05)
 
@@ -698,6 +734,7 @@ func _silence() -> void:
 		return
 	bolPlaying = false
 	arrBacks.clear()
+	arrHanded.clear()
 	for nodPlayer: AudioStreamPlayer in arrPlayers:
 		nodPlayer.stop()
 	for intPart: int in NtSong.INT_PARTS:
@@ -718,6 +755,7 @@ func _start_players() -> void:
 		nodPlayer.play()
 		arrBacks.append(nodPlayer.get_stream_playback() as AudioStreamGeneratorPlayback)
 	intHolds = arrBacks[0].get_frames_available()
+	intHanded = 0
 	_feed()
 	AudioServer.unlock()
 	if not bolResume:
@@ -837,11 +875,29 @@ func _feed() -> void:
 		if intAt >= intLength:
 			_next_entry()
 			continue
+		_note_place()
 		var intCount: int = mini(mini(intRoom, INT_BLOCK), intLength - intAt)
 		for intPart: int in NtSong.INT_PARTS:
 			arrBacks[intPart].push_buffer(_block(intPart, intCount))
 		intAt += intCount
+		intHanded += intCount
 		intRoom -= intCount
+
+
+## Keeps where the sound handed over from here on belongs, if that is not simply on from the last, and lets go of what was heard.
+func _note_place() -> void:
+	if not arrHanded.is_empty() and intAt > 0 and arrHanded[-1].objSong == objSong and arrHanded[-1].intEntry == intEntry:
+		return
+	# Too slow to ask for every frame.
+	intLate = int(AudioServer.get_output_latency() * float(intRate))
+	while arrHanded.size() > 1 and arrHanded[1].intStart <= intHanded - intHolds - intLate:
+		arrHanded.pop_front()
+	var objNew: Handed = Handed.new()
+	objNew.objSong = objSong
+	objNew.intEntry = intEntry
+	objNew.intFrom = intAt
+	objNew.intStart = intHanded
+	arrHanded.append(objNew)
 
 
 ## Whether a changed song can take over in the middle of these four bars: they are still in it, at the same speed.
@@ -871,6 +927,7 @@ func _swap(intRoom: int) -> int:
 				pckNew[intFrame] = pckOld[intFrame].lerp(pckNew[intFrame], float(intFrame) / float(intCount))
 		arrBacks[intPart].push_buffer(pckNew)
 	intAt += intCount
+	intHanded += intCount
 	return intCount
 
 
@@ -889,7 +946,6 @@ func _next_entry() -> void:
 		var objPattern: NtPattern = objSong.arrOrder[intEntry][intPart]
 		arrTails[intPart] = PackedVector2Array() if objPattern == null else objPattern.pckTail
 	intAt = 0
-	intEntryBefore = intEntry
 	intBarsSince += 4
 	_plan_next()
 	if _is_cued():
