@@ -122,13 +122,13 @@ func is_typing() -> bool:
 func _process(_fltDelta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	var bolHeard: bool = _is_mine(nodTunes.objSong) and nodTunes.bolPlaying and not nodTunes.bolWaiting
-	var vc2Heard: Vector2i = nodTunes.heard() if bolHeard else Vector2i(-1, -1)
-	var intPlaying: int = objDraft.objSong.pckBlocks.find(nodTunes.objSong.pckBlocks[vc2Heard.x]) if bolHeard else -1
+	var objNow: NoiseTunes.Place = nodTunes.place()
+	var bolHeard: bool = _is_mine(objNow.objSong) and nodTunes.bolPlaying and not nodTunes.bolWaiting
+	var intPlaying: int = objDraft.objSong.pckBlocks.find(objNow.objSong.pckBlocks[objNow.intEntry]) if bolHeard else -1
 	if intPlaying != nodStrip.intPlaying:
 		nodStrip.intPlaying = intPlaying
 		nodStrip.queue_redraw()
-	var intRow: int = vc2Heard.y if intPlaying == intBlock else -1
+	var intRow: int = objNow.intRow if intPlaying == intBlock else -1
 	if intRow != nodGrid.intPlaying:
 		nodGrid.intPlaying = intRow
 		nodGrid.queue_redraw()

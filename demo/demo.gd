@@ -143,10 +143,11 @@ func _process(_fltDelta: float) -> void:
 	elif nodTunes.bolStarting and not nodTunes.bolPaused:
 		nodTitle.text = "Making the sound..."
 	elif nodTunes.bolPlaying or nodTunes.bolStarting:
-		var objSong: NtSong = nodTunes.objSong
+		var objNow: NoiseTunes.Place = nodTunes.place()
+		var objSong: NtSong = objNow.objSong
 		var strFrom: String = "saved song" if objSong.bolWritten else "song %d" % objSong.intSeed
 		nodTitle.text = "%s   |   %s, %s   |   %s, %d bpm   |   %s, %d of %d" % ["Untitled" if objSong.strTitle.is_empty() else objSong.strTitle, objSong.resStyle.strName, strFrom,
-			objSong.strKey, int(objSong.fltBpm), objSong.arrSections[nodTunes.intEntry], nodTunes.intEntry + 1, objSong.arrOrder.size()]
+			objSong.strKey, int(objSong.fltBpm), objSong.arrSections[objNow.intEntry], objNow.intEntry + 1, objSong.arrOrder.size()]
 		if nodTunes.bolPaused:
 			nodTitle.text = "Paused   |   " + nodTitle.text
 	else:

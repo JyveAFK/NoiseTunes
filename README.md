@@ -182,6 +182,7 @@ nodTunes.jump_to(6)                                                             
 nodTunes.jump_to(6, true)                                                           # at once, silent until it is made; skip(1), skip(-1): next, previous
 nodTunes.bolPaused = true                                                           # holds it all, the ambience too; false: on from the same spot
 nodTunes.save_style(load("res://addons/noise_tunes/styles/darkwave.tres"), "Dark A") # a new file; only when run from Godot
+nodTunes.place()                                                                    # what is heard now: its objSong, intEntry and intRow (0 to 63). row() and nodTunes.intEntry run about a second ahead
 ```
 
 - `intKey` and `fltBpm` count from the next song on. They move a song without changing its tune.
