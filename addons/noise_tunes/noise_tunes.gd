@@ -1019,9 +1019,19 @@ func _part_db(intPart: int) -> float:
 	return maxf(linear_to_db(fltShare) + fltMoodDb, FLT_SILENT_DB)
 
 
+## Only when it changes, and never while the sound is being mixed: Godot 4.8 can otherwise free the volumes that the mixer is reading, which crashes the game
+## (github.com/godotengine/godot/issues/124217).
+static func set_player_db(nodPlayer: AudioStreamPlayer, fltTo: float) -> void:
+	if nodPlayer.volume_db == fltTo:
+		return
+	AudioServer.lock()
+	nodPlayer.volume_db = fltTo
+	AudioServer.unlock()
+
+
 func _mix_parts(fltDelta: float) -> void:
 	for intPart: int in NtSong.INT_PARTS:
-		arrPlayers[intPart].volume_db = move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0)
+		set_player_db(arrPlayers[intPart], move_toward(arrPlayers[intPart].volume_db, _part_db(intPart), fltDelta * 40.0))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(STR_BUS), fltVolumeDb + FLT_GLOOM_TRIM_DB * fltGloomNow + maxf(linear_to_db(fltFade * fltTuneShare), FLT_SILENT_DB))
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_BUS), 0, fltMuffled > 0.001 or fltGloomNow > 0.001)
 	fxLow.cutoff_hz = FLT_OPEN_HZ * pow(400.0 / FLT_OPEN_HZ, fltMuffled) * pow(FLT_GLOOM_HZ / FLT_OPEN_HZ, fltGloomNow * (1.0 - fltMuffled))
