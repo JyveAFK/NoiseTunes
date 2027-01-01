@@ -29,6 +29,8 @@ In the demo you can also:
   or it is Generating, Generated or Changed since. Play is louder than under a tune, and has the last one that was made until you generate again. The play
   button at the top plays the tune, with or without the ambience by "Include ambience". Starting either stops the other.
 
+- **Make a sound of your own:** "Synth" opens a synth on a screen of its own. See below.
+
 Songs do not all start alike: some build up over eight bars, some kick straight in, and the Undead creep up on you. Some
 have a middle 8, some do not.
 
@@ -50,6 +52,18 @@ For other instruments, first play a song of another style or number, or pick you
 - **By themselves:** echoes follow the notes they are of, and the other parts duck under the kick where it now is. The effects of a made-up song are shown
   and copied, but cannot be typed.
 - **Undo** goes back a hundred steps, also past opening another song. "Save song" saves over the song's own file if you keep its name.
+
+### The synth
+
+Start from any instrument, or from a plain sawtooth. Play it on the keys, Z to M and Q to U as in the note editor; with "Hear each change" on, the last note is played
+again when you move a slider.
+
+- **Waveforms:** how much there is of each: sawtooth, pulse, triangle, sine, a square an octave down, and noise. "Copies" and "Spread" make it thick.
+- **Wobble:** a filter that closes and opens in time with the beat. "Swings a beat" is how often: 1 is a quarter note, 2 an eighth, 3 triplets.
+- **Mouth:** says vowels. Write one or more of a, e, i, o and u, and have it go through them in each swing of the wobble or one further with each note. "Throat" makes it a giant or an
+  elf, "Bite" makes it growl.
+- **In the song:** "Put it in" has the song that is playing use it as its bass, lead and so on from the next four bars on, and "Save as style" in the player keeps that. "Take it out" undoes it.
+- **Save instrument** writes it to `styles/instruments/`, for any style. It only works when the demo is run from Godot. Drums have no screen: open their file in the inspector.
 
 ## The styles
 
@@ -75,6 +89,17 @@ comes back to in the chorus.
 | Undead | Choir, tolling bells and a slow bass in a cold minor scale; its motif begins like the old funeral chant Dies Irae | 72 to 82 |
 | Greenskins | Distorted bass, tribal toms and a rough war horn riff | 98 to 110 |
 | Elves | Glass arps and a flute in a bright, floating scale | 84 to 96 |
+
+### Clans
+
+In `styles/clans/`, for the Drow clans of [Tactical Drow](https://github.com/JyveAFK/TacticalDrow), and only played when asked for. Both come back to the same motif.
+
+| Clan | What it is | Tempo |
+| --- | --- | --- |
+| Ilvaren | Trip-hop that breaks into hybrid trap: upright bass and electric piano, then sliding 808s and hi-hat rolls | 70 to 78 |
+| Xyrathil | An elven choir, a build-up, and a drop with talking and wobbling basses and vocal chops, in half time | 138 to 146 |
+
+Their big part is a section named "Drop": `nodTunes.jump_to(nodTunes.objSong.section("Drop"))`.
 
 ### Train
 
@@ -129,6 +154,23 @@ nodTunes.fltTension = 1.0                                                       
 
 The mix follows gloom and calm as they change, over some seconds. Tempo, chords and other drums change with the next song. The
 motif, scale and instruments never change with them. Set all of these as often as you like, every frame included.
+
+### Following the action
+
+`NtScore` does all of the above for a game: it changes songs only when it has to, brings parts in at once and lets them go slowly, and has a drop hit on the next beat.
+
+```gdscript
+var nodScore: NtScore = NtScore.new()                                               # has a NoiseTunes of its own: nodScore.nodTunes
+add_child(nodScore)
+nodScore.go_to(resCastle)                                                           # an NtTrack: a style, a song number, how loud
+nodScore.fltIntensity = 0.4                                                         # exploring; as often as you like
+nodScore.fltTension = 1.0                                                           # somebody heard you
+nodScore.bolAction = true                                                           # a fight: to the drop, and false: back to the verse
+nodScore.go_to(resAlarm, 0.3)                                                       # cuts to another song
+```
+
+- **The drop:** in an `NtTrack`, `strAction = "Drop"` and `strCalm = "Verse,Break,Verse2"` name sections of the style's form. The calm ones go round until there is action, and the drop until it is over.
+- `nodTunes.prepare(intEntry)` is what makes that quick: it has an entry of the song made early, so that `jump_to(intEntry, true)` leaves no silence.
 
 ### Key, tempo and place in the song
 
@@ -203,7 +245,11 @@ it is stretched, how high it reaches and its loop's length. Then put it in a sty
 - **How its songs start:** `strIntros` in its style, one of which is picked for each song. Each is written as in `strForm`, without the
   name: `C dbpl, C dbpl` crashes straight in with the riff, and empty text goes straight to the verse.
 - **A middle 8 or not:** `fltBridge`, the chance that a song has one. Without it, a verse keeps two choruses apart where it has to.
-- **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, bits. Styles share them.
+- **An instrument:** `styles/instruments/`: oscillators, filter, envelopes, wobble, mouth, bits. Styles share them. The demo's synth is the easy way.
+- **Hi-hat rolls:** in the drums, `d` strikes twice in a step, `t` three times and `q` six times.
+- **An 808 that slides:** in the bass, `/` slides up an octave and `_` down to the root.
+- **A drop:** `arrDropBass` is the bass of the chorus, and an `r` among a line's parts in `strForm` ("Build B rpa") is a build-up: a snare that gets faster, `resRiser`, and a beat of silence.
+- **Wobbles:** `strChorusWobbles` gives each step of the bass its swings a beat (`2...4...3.......`).
 
 ### Your own WAVs as instruments
 
@@ -242,6 +288,8 @@ There are no WAVs in this repo. Check that you may use a sample before you ship 
 | `nt_song.gd`, `nt_pattern.gd`, `nt_channel.gd` | The song: the order list, four-bar patterns, and rows of note, volume and effect. All of it can be saved in a file |
 | `nt_render_job.gd` | `NtRenderJob`: the tracker: plays one pattern into memory, six ticks a row |
 | `nt_voice.gd`, `nt_drum_voice.gd`, `nt_sample.gd` | Make the samples from the instruments |
+| `nt_motion.gd` | `NtMotion`: the wobble, the mouth and the bite of an instrument, worked out as the pattern is played, so that they keep time at any pitch |
+| `nt_score.gd`, `nt_track.gd` | `NtScore`: the node that follows the action in a game. `NtTrack`: the music of one moment, for it |
 | `nt_wav.gd`, `nt_wav_voice.gd` | A WAV as an instrument: finds its note, a loop and its loudness |
 | `nt_ambience.gd`, `nt_ambience_layer.gd` | The values of an ambience and its layers |
 | `nt_ambience_player.gd` | `NtAmbiencePlayer`: the node under `NoiseTunes` that has ambiences made, keeps them and fades between them |
@@ -252,7 +300,7 @@ The demo is in `demo/`: `demo.gd` runs the controls, `song_strip.gd` (`SongStrip
 (`TrackerView`) the tracker and `player_button.gd` (`PlayerButton`) the player's icons. `sound_editor.gd` (`SoundEditor`) is the screen for
 your own WAVs: `sound_list.gd` (`SoundList`) remembers their lists, `sound_file.gd` (`SoundFile`) is one of them, and `sound_choice.gd`
 (`SoundChoice`) is what is picked for a style. `song_editor.gd` (`SongEditor`) is the note editor: `song_draft.gd` (`SongDraft`) is the song in it and all that
-can be done to it, `block_strip.gd` (`BlockStrip`) and `note_grid.gd` (`NoteGrid`) draw it, and `note_preview.gd` (`NotePreview`) plays a note as it is typed.
+can be done to it, `block_strip.gd` (`BlockStrip`) and `note_grid.gd` (`NoteGrid`) draw it, and `note_preview.gd` (`NotePreview`) plays a note as it is typed. `synth_editor.gd` (`SynthEditor`) is the synth.
 
 Each pattern is made once and played as often as the song asks for it; jumping back to one that was let go of makes it again. It is made on a thread; in a web build without
 threads it is made in slices of `fltFrameMs` a frame. If the next four bars are ever not ready, the last four repeat.
@@ -266,6 +314,8 @@ Measured on a cloud machine, not on a real phone or an ordinary PC:
 | From `play()` to the first sound | 0.4 to 1.6 s | 1.4 to 5 s, longest for a song that kicks straight in |
 | Making it | about 3 s of a background thread per song | about 2 ms of a frame, a third of the time or so |
 | Playing it | next to nothing | 0.15 ms a frame |
+
+An instrument that wobbles or talks costs more to make: 0.5 to 1 s of the background thread for four bars of one, against 0.1 to 0.4 s for others.
 
 An ambience takes 3 to 6 s of a background thread, about 5 MB, and then next to nothing. It was ready 5 s after `play()` in a web build
 with threads. Without threads it is made between the tune's own work, about 2 ms of a frame, and took a minute and a half.

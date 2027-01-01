@@ -120,6 +120,11 @@ layout_mode = 2
 tooltip_text = "Play your own WAVs in place of the generated sounds"
 text = "Sounds and ambience"
 
+[node name="Synth" type="Button" parent="Column/Player"]
+layout_mode = 2
+tooltip_text = "Make a sound of your own: waveforms, filter, wobble and vowels"
+text = "Synth"
+
 [node name="Strip" type="Control" parent="Column"]
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
